@@ -15,6 +15,6 @@ Layihə: ZIP-dən static saytları subdomain-də yerləşdirən mini hosting pla
 - Parollar BCrypt ilə hash olunur. Secret-ləri kodda yazma, environment variable istifadə et.
 - İstifadəçi kodunu heç vaxt icra etmə, shell əmri işlətmə (yalnız static fayl kopyalanır).
 - ZIP açarkən: hər entry-nin yolunu normallaşdır, hədəf qovluqdan çıxıbsa rədd et (Zip Slip), symlink rədd et, fayl sayı və açılmış ölçü limiti qoy.
-- Subdomain: a-z, 0-9, tire; 3-30 simvol; reserved siyahı (www, app, api, admin, mail); unikal.
+- Subdomain: a-z, 0-9, tire; 3-30 simvol; reserved siyahı (www, app, api, admin, mail, ftp, root, dashboard, static, cdn); unikal və yaradıldıqdan sonra dəyişməz.
 - Storage yollarını server yaradır, istifadəçi yoluna etibar etmə.
 - Hər dəyişiklikdən sonra dotnet build işlət, nəticə uydurma.

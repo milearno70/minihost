@@ -1,0 +1,54 @@
+@baseUrl = http://localhost:5000
+@ownerToken = ReplaceWithProjectOwnerToken
+@otherUserToken = ReplaceWithDifferentUserToken
+@projectId = ReplaceWithProjectId
+
+### List current user's projects
+GET {{baseUrl}}/api/projects?page=1&pageSize=20&search=portfolio
+Authorization: Bearer {{ownerToken}}
+
+### Get a project
+GET {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+
+### Create a project with an automatically generated subdomain
+POST {{baseUrl}}/api/projects
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "name": "My Portfolio",
+  "description": "Personal website"
+}
+
+### Update project details (subdomain is immutable)
+PUT {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "name": "Updated Portfolio",
+  "description": "Updated description"
+}
+
+### Delete a project
+DELETE {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+
+### Verify another user cannot read the project (expect 404)
+GET {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{otherUserToken}}
+
+### Verify another user cannot update the project (expect 404)
+PUT {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{otherUserToken}}
+Content-Type: application/json
+
+{
+  "name": "Unauthorized update",
+  "description": "This request must not change the project"
+}
+
+### Verify another user cannot delete the project (expect 404)
+DELETE {{baseUrl}}/api/projects/{{projectId}}
+Authorization: Bearer {{otherUserToken}}

@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(jwtOptions);
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IProjectService, ProjectService>();
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
