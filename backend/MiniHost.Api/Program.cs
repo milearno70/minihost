@@ -1,5 +1,8 @@
+using MiniHost.Api.Extensions;
+
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddMiniHostDatabase(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
