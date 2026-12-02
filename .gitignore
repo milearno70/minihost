@@ -1,0 +1,19 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Runtime data
+uploads/
+sites/
+
+# Tooling
+.DS_Store
+Thumbs.db
