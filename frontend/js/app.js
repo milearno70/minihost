@@ -10,34 +10,6 @@ import {
 } from "./auth.js";
 import { showWebsites } from "./websites.js";
 
-const placeholderContent = {
-  "hosting-services": {
-    title: "Hosting Services",
-    description: "Hosting service management is not implemented yet.",
-    message: "Server and hosting service controls require additional backend endpoints."
-  },
-  domains: {
-    title: "Domains",
-    description: "Domain management is not implemented yet.",
-    message: "Domain registration and DNS controls require additional backend functionality."
-  },
-  databases: {
-    title: "Databases",
-    description: "Database management is not implemented yet.",
-    message: "Database provisioning and monitoring require additional backend functionality."
-  },
-  "ssl-certificates": {
-    title: "SSL Certificates",
-    description: "SSL certificate management is not implemented yet.",
-    message: "Certificate issuance and renewal controls require additional backend functionality."
-  },
-  settings: {
-    title: "Settings",
-    description: "Workspace settings are not implemented yet.",
-    message: "Account and workspace settings require authenticated backend functionality."
-  }
-};
-
 const elements = {
   sidebar: document.getElementById("sidebar"),
   sidebarOverlay: document.getElementById("sidebar-overlay"),
@@ -50,11 +22,7 @@ const elements = {
   accountEmail: document.getElementById("account-email"),
   dashboardSection: document.getElementById("dashboard-section"),
   websitesSection: document.getElementById("websites-section"),
-  placeholderSection: document.getElementById("placeholder-section"),
   breadcrumbCurrent: document.getElementById("breadcrumb-current"),
-  placeholderTitle: document.getElementById("placeholder-title"),
-  placeholderDescription: document.getElementById("placeholder-description"),
-  placeholderMessage: document.getElementById("placeholder-message"),
   refreshStatus: document.getElementById("refresh-status"),
   serverStatusPill: document.getElementById("server-status-pill"),
   serverStatusIcon: document.getElementById("server-status-icon"),
@@ -63,7 +31,15 @@ const elements = {
   apiStatusPill: document.getElementById("api-status-pill"),
   apiStatusIcon: document.getElementById("api-status-icon"),
   apiStatusTitle: document.getElementById("api-status-title"),
-  apiStatusDetail: document.getElementById("api-status-detail")
+  apiStatusDetail: document.getElementById("api-status-detail"),
+  dashboardLiveEmpty: document.getElementById("dashboard-live-empty"),
+  dashboardLiveList: document.getElementById("dashboard-live-list"),
+  usageWebsitesLabel: document.getElementById("usage-websites-label"),
+  usageWebsitesBar: document.getElementById("usage-websites-bar"),
+  usageLiveLabel: document.getElementById("usage-live-label"),
+  usageLiveBar: document.getElementById("usage-live-bar"),
+  dashboardActivityEmpty: document.getElementById("dashboard-activity-empty"),
+  dashboardActivityList: document.getElementById("dashboard-activity-list")
 };
 
 let healthCheckInProgress = false;
@@ -148,6 +124,109 @@ async function checkApiHealth() {
   }
 }
 
+async function loadDashboardSummary() {
+  try {
+    const [websitesRes, activityRes] = await Promise.all([
+      apiRequest("/api/websites?page=1&pageSize=100", {
+        method: "GET",
+        headers: { Accept: "application/json" }
+      }),
+      apiRequest("/api/websites/activity/recent", {
+        method: "GET",
+        headers: { Accept: "application/json" }
+      })
+    ]);
+
+    const websites = websitesRes.ok ? await websitesRes.json().catch(() => []) : [];
+    const activity = activityRes.ok ? await activityRes.json().catch(() => []) : [];
+
+    if (Array.isArray(websites)) {
+      const nowMs = Date.now();
+      const liveSites = websites.filter(
+        (w) => w.status === "Live" && (!w.expiresAt || new Date(w.expiresAt).getTime() > nowMs)
+      );
+      const totalCount = websites.length;
+      const liveCount = liveSites.length;
+
+      elements.usageWebsitesLabel.textContent = `${totalCount} created`;
+      elements.usageWebsitesBar.style.width = `${Math.min(100, totalCount * 20)}%`;
+      elements.usageLiveLabel.textContent = `${liveCount} live`;
+      elements.usageLiveBar.style.width = totalCount > 0
+        ? `${Math.round((liveCount / totalCount) * 100)}%`
+        : "0%";
+
+      if (liveSites.length === 0) {
+        elements.dashboardLiveEmpty.hidden = false;
+        elements.dashboardLiveList.hidden = true;
+        elements.dashboardLiveList.replaceChildren();
+      } else {
+        const frag = document.createDocumentFragment();
+        for (const site of liveSites.slice(0, 4)) {
+          const row = document.createElement("div");
+          row.className = "dashboard-live-row";
+
+          const info = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = site.name;
+          const sub = document.createElement("span");
+          sub.textContent = `/sites/${site.subdomain}/`;
+          info.append(title, sub);
+
+          const link = document.createElement("a");
+          link.className = "secondary-button workspace-small-btn";
+          link.href = `/sites/${encodeURIComponent(site.subdomain)}/`;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Open";
+
+          row.append(info, link);
+          frag.append(row);
+        }
+        elements.dashboardLiveList.replaceChildren(frag);
+        elements.dashboardLiveEmpty.hidden = true;
+        elements.dashboardLiveList.hidden = false;
+      }
+    }
+
+    if (Array.isArray(activity) && activity.length > 0) {
+      const frag = document.createDocumentFragment();
+      for (const item of activity.slice(0, 5)) {
+        const row = document.createElement("div");
+        row.className = "dashboard-activity-row";
+
+        const info = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = `Deployed ${item.projectName} (v${item.version})`;
+        const meta = document.createElement("span");
+        const date = new Date(item.createdAt);
+        meta.textContent = `${item.fileCount} file(s) • ${Number.isNaN(date.getTime()) ? "" : date.toLocaleString()}`;
+        info.append(title, meta);
+
+        row.append(info);
+        if (typeof item.url === "string" && item.url.startsWith("/sites/")) {
+          const link = document.createElement("a");
+          link.className = "text-button";
+          link.href = item.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Visit";
+          row.append(link);
+        }
+        frag.append(row);
+      }
+      elements.dashboardActivityList.replaceChildren(frag);
+      elements.dashboardActivityEmpty.hidden = true;
+      elements.dashboardActivityList.hidden = false;
+    } else {
+      elements.dashboardActivityEmpty.hidden = false;
+      elements.dashboardActivityList.hidden = true;
+      elements.dashboardActivityList.replaceChildren();
+    }
+  } catch {
+    // Non-critical summary refresh failure; keep existing state
+  }
+}
+
 function closeSidebar() {
   elements.sidebar.classList.remove("is-open");
   elements.sidebarOverlay.hidden = true;
@@ -178,32 +257,17 @@ function activateSection(sectionName) {
     elements.dashboardSection.hidden = false;
     elements.dashboardSection.classList.add("is-active");
     elements.websitesSection.hidden = true;
-    elements.placeholderSection.hidden = true;
     elements.breadcrumbCurrent.textContent = "Dashboard";
+    void loadDashboardSummary();
   } else if (sectionName === "websites") {
     elements.dashboardSection.hidden = true;
     elements.dashboardSection.classList.remove("is-active");
     elements.websitesSection.hidden = false;
-    elements.placeholderSection.hidden = true;
     elements.breadcrumbCurrent.textContent = "Websites";
     closeSidebar();
     window.scrollTo({ top: 0, behavior: "smooth" });
     void showWebsites();
     return;
-  } else {
-    const content = placeholderContent[sectionName];
-    if (!content) {
-      return;
-    }
-
-    elements.dashboardSection.hidden = true;
-    elements.dashboardSection.classList.remove("is-active");
-    elements.websitesSection.hidden = true;
-    elements.placeholderSection.hidden = false;
-    elements.placeholderTitle.textContent = content.title;
-    elements.placeholderDescription.textContent = content.description;
-    elements.placeholderMessage.textContent = content.message;
-    elements.breadcrumbCurrent.textContent = content.title;
   }
 
   closeSidebar();
@@ -220,7 +284,10 @@ document.querySelectorAll("[data-section]").forEach((control) => {
 elements.menuToggle.addEventListener("click", openSidebar);
 elements.sidebarClose.addEventListener("click", closeSidebar);
 elements.sidebarOverlay.addEventListener("click", closeSidebar);
-elements.refreshStatus.addEventListener("click", checkApiHealth);
+elements.refreshStatus.addEventListener("click", () => {
+  void checkApiHealth();
+  void loadDashboardSummary();
+});
 elements.logoutButton.addEventListener("click", async () => {
   elements.logoutButton.disabled = true;
   try {
@@ -263,7 +330,7 @@ async function initializeDashboard() {
   updateAccountDetails();
   elements.authLoading.hidden = true;
   document.body.classList.remove("auth-pending");
-  await checkApiHealth();
+  await Promise.all([checkApiHealth(), loadDashboardSummary()]);
 }
 
 initializeDashboard();

@@ -1,7 +1,26 @@
-import crypto from "node:crypto";
 import { Router, type Response } from "express";
-import { requireAuth, type AuthenticatedRequest } from "../auth.js";
-import { store, type ProjectRecord } from "../store.js";
+import {
+  deleteSiteFile,
+  deployProjectSite,
+  isValidHostingDuration,
+  listDeployments,
+  listRecentDeploymentsForOwner,
+  listSiteFiles,
+  seedStarterSiteFiles,
+  unpublishProjectSite,
+  updateProjectHostingDuration,
+  upsertSiteFile
+} from "../db/files.ts";
+import {
+  createProject,
+  deleteProject,
+  getProjectById,
+  isSubdomainTaken,
+  listProjects,
+  updateProject,
+  type DbProject
+} from "../db/projects.ts";
+import { requireAuth, type AuthRequest } from "../middleware/auth.ts";
 
 const RESERVED_SUBDOMAINS = new Set([
   "www",
@@ -42,23 +61,30 @@ function addSuffix(subdomain: string, attempt: number): string {
   return `${subdomain.slice(0, prefixLength).replace(/-+$/g, "")}${suffix}`;
 }
 
-function isSubdomainTaken(subdomain: string): boolean {
-  for (const project of store.projectsById.values()) {
-    if (project.subdomain === subdomain) {
-      return true;
-    }
-  }
-  return false;
+function toProjectResponse(project: DbProject) {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    sourceType: project.sourceType,
+    repositoryUrl: project.repositoryUrl,
+    detectedRuntime: project.detectedRuntime,
+    subdomain: project.subdomain,
+    status: project.status,
+    expiresAt: project.expiresAt,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt
+  };
 }
 
 export function createProjectRouter(): Router {
   const router = Router();
   router.use(requireAuth);
 
-  router.get("/", (req: AuthenticatedRequest, res: Response) => {
+  router.get("/", async (req: AuthRequest, res: Response) => {
     const pageRaw = req.query.page !== undefined ? Number(req.query.page) : 1;
     const pageSizeRaw = req.query.pageSize !== undefined ? Number(req.query.pageSize) : 20;
-    const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : undefined;
 
     if (
       !Number.isInteger(pageRaw)
@@ -71,44 +97,50 @@ export function createProjectRouter(): Router {
       return;
     }
 
-    const ownerId = req.user!.id;
-    let projects = Array.from(store.projectsById.values()).filter(
-      (project) => project.ownerId === ownerId
-    );
-
-    if (search) {
-      projects = projects.filter((project) => project.name.toLowerCase().includes(search));
+    try {
+      const rows = await listProjects(req.dbUser!.id, pageRaw, pageSizeRaw, search || undefined);
+      res.json(rows.map(toProjectResponse));
+    } catch (error) {
+      console.error("Failed to list websites:", error);
+      const message = error instanceof Error ? error.message : "Unable to load websites.";
+      res.status(500).json({ status: 500, title: message });
     }
-
-    projects.sort((a, b) => {
-      const dateDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      if (dateDiff !== 0) {
-        return dateDiff;
-      }
-      return a.id.localeCompare(b.id);
-    });
-
-    const start = (pageRaw - 1) * pageSizeRaw;
-    res.json(projects.slice(start, start + pageSizeRaw));
   });
 
-  router.get("/:id", (req: AuthenticatedRequest, res: Response) => {
+  router.get("/activity/recent", async (req: AuthRequest, res: Response) => {
+    try {
+      const recent = await listRecentDeploymentsForOwner(req.dbUser!.id);
+      res.json(recent);
+    } catch (error) {
+      console.error("Failed to load recent deployment activity:", error);
+      const message = error instanceof Error ? error.message : "Unable to load activity.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.get("/:id", async (req: AuthRequest, res: Response) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || !UUID_REGEX.test(id)) {
       res.status(404).json({ status: 404, title: "Website not found." });
       return;
     }
 
-    const project = store.projectsById.get(id);
-    if (!project || project.ownerId !== req.user!.id) {
-      res.status(404).json({ status: 404, title: "Website not found." });
-      return;
-    }
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
 
-    res.json(project);
+      res.json(toProjectResponse(project));
+    } catch (error) {
+      console.error("Failed to load website details:", error);
+      const message = error instanceof Error ? error.message : "Unable to load website details.";
+      res.status(500).json({ status: 500, title: message });
+    }
   });
 
-  router.post("/", (req: AuthenticatedRequest, res: Response) => {
+  router.post("/", async (req: AuthRequest, res: Response) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const rawName = typeof body.name === "string" ? body.name : "";
     const rawDescription = typeof body.description === "string" ? body.description : null;
@@ -127,7 +159,11 @@ export function createProjectRouter(): Router {
 
     const requestedSubdomain = rawSubdomain && rawSubdomain.trim() ? rawSubdomain.trim() : null;
     if (requestedSubdomain !== null) {
-      if (requestedSubdomain.length < 3 || requestedSubdomain.length > 30 || !SUBDOMAIN_REGEX.test(requestedSubdomain)) {
+      if (
+        requestedSubdomain.length < 3
+        || requestedSubdomain.length > 30
+        || !SUBDOMAIN_REGEX.test(requestedSubdomain)
+      ) {
         errors.Subdomain = [
           "Subdomain must be 3-30 characters of lowercase letters, numbers, and hyphens."
         ];
@@ -153,55 +189,51 @@ export function createProjectRouter(): Router {
       baseSubdomain = `${baseSubdomain}-site`;
     }
 
-    let chosenSubdomain: string | null = null;
-    const maxAttempts = requestedSubdomain === null ? 1000 : 1;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const candidate = requestedSubdomain ?? addSuffix(baseSubdomain, attempt);
-      if (!isSubdomainTaken(candidate)) {
-        chosenSubdomain = candidate;
-        break;
-      }
-      if (requestedSubdomain !== null) {
-        res.status(409).json({ status: 409, title: "The requested subdomain is unavailable." });
+    try {
+      const description = rawDescription ? rawDescription.trim() || null : null;
+      const maxAttempts = requestedSubdomain === null ? 1000 : 1;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const candidate = requestedSubdomain ?? addSuffix(baseSubdomain, attempt);
+        if (await isSubdomainTaken(candidate)) {
+          if (requestedSubdomain !== null) {
+            res.status(409).json({ status: 409, title: "The requested subdomain is unavailable." });
+            return;
+          }
+          continue;
+        }
+
+        const result = await createProject(req.dbUser!.id, {
+          name,
+          description,
+          subdomain: candidate
+        });
+
+        if (result.conflict) {
+          if (requestedSubdomain !== null) {
+            res.status(409).json({ status: 409, title: "The requested subdomain is unavailable." });
+            return;
+          }
+          continue;
+        }
+
+        const project = result.project!;
+        const resource = req.baseUrl.startsWith("/api/websites") ? "websites" : "projects";
+        res.location(`/api/${resource}/${project.id}`).status(201).json(toProjectResponse(project));
         return;
       }
-    }
 
-    if (!chosenSubdomain) {
       res.status(409).json({ status: 409, title: "The requested subdomain is unavailable." });
-      return;
+    } catch (error) {
+      console.error("Failed to create website:", error);
+      const message = error instanceof Error ? error.message : "Unable to create website.";
+      res.status(500).json({ status: 500, title: message });
     }
-
-    const now = new Date().toISOString();
-    const project: ProjectRecord = {
-      id: crypto.randomUUID(),
-      ownerId: req.user!.id,
-      name,
-      description: rawDescription ? rawDescription.trim() || null : null,
-      sourceType: "Zip",
-      repositoryUrl: null,
-      detectedRuntime: null,
-      subdomain: chosenSubdomain,
-      status: "Draft",
-      createdAt: now,
-      updatedAt: now
-    };
-
-    store.projectsById.set(project.id, project);
-
-    const resource = req.baseUrl.startsWith("/api/websites") ? "websites" : "projects";
-    res.location(`/api/${resource}/${project.id}`).status(201).json(project);
   });
 
-  router.put("/:id", (req: AuthenticatedRequest, res: Response) => {
+  router.put("/:id", async (req: AuthRequest, res: Response) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || !UUID_REGEX.test(id)) {
-      res.status(404).json({ status: 404, title: "Website not found." });
-      return;
-    }
-
-    const project = store.projectsById.get(id);
-    if (!project || project.ownerId !== req.user!.id) {
       res.status(404).json({ status: 404, title: "Website not found." });
       return;
     }
@@ -228,28 +260,280 @@ export function createProjectRouter(): Router {
       return;
     }
 
-    project.name = name;
-    project.description = rawDescription ? rawDescription.trim() || null : null;
-    project.updatedAt = new Date().toISOString();
+    try {
+      const updated = await updateProject(req.dbUser!.id, id, {
+        name,
+        description: rawDescription ? rawDescription.trim() || null : null
+      });
 
-    res.json(project);
+      if (!updated) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      res.json(toProjectResponse(updated));
+    } catch (error) {
+      console.error("Failed to update website:", error);
+      const message = error instanceof Error ? error.message : "Unable to update website.";
+      res.status(500).json({ status: 500, title: message });
+    }
   });
 
-  router.delete("/:id", (req: AuthenticatedRequest, res: Response) => {
+  router.delete("/:id", async (req: AuthRequest, res: Response) => {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     if (!id || !UUID_REGEX.test(id)) {
       res.status(404).json({ status: 404, title: "Website not found." });
       return;
     }
 
-    const project = store.projectsById.get(id);
-    if (!project || project.ownerId !== req.user!.id) {
+    try {
+      const deleted = await deleteProject(req.dbUser!.id, id);
+      if (!deleted) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      res.status(204).send();
+    } catch (error) {
+      console.error("Failed to delete website:", error);
+      const message = error instanceof Error ? error.message : "Unable to delete website.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  // --- File Manager & Deployment Routes ---
+
+  router.get("/:id/files", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
       res.status(404).json({ status: 404, title: "Website not found." });
       return;
     }
 
-    store.projectsById.delete(id);
-    res.status(204).send();
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      const [files, deploymentsList] = await Promise.all([
+        listSiteFiles(project.id),
+        listDeployments(project.id)
+      ]);
+
+      res.json({
+        website: toProjectResponse(project),
+        files,
+        deployments: deploymentsList.map((d) => ({
+          id: d.id,
+          version: d.version,
+          status: d.status,
+          url: d.url,
+          fileCount: d.fileCount,
+          totalBytes: d.totalBytes,
+          createdAt: d.createdAt
+        }))
+      });
+    } catch (error) {
+      console.error("Failed to list website files:", error);
+      const message = error instanceof Error ? error.message : "Unable to load website files.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.put("/:id/files", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
+      res.status(404).json({ status: 404, title: "Website not found." });
+      return;
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const filePath = typeof body.path === "string" ? body.path : "";
+    const content = typeof body.content === "string" ? body.content : "";
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      const result = await upsertSiteFile(project.id, filePath, content);
+      if (result.error) {
+        res.status(result.status ?? 400).json({ status: result.status ?? 400, title: result.error });
+        return;
+      }
+
+      res.json(result.file);
+    } catch (error) {
+      console.error("Failed to save website file:", error);
+      const message = error instanceof Error ? error.message : "Unable to save file.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.post("/:id/files/starter", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
+      res.status(404).json({ status: 404, title: "Website not found." });
+      return;
+    }
+
+    const template =
+      req.body && typeof req.body === "object" && req.body.template === "csharp"
+        ? "csharp"
+        : "static";
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      const files = await seedStarterSiteFiles(
+        project.id,
+        project.name,
+        project.description,
+        template
+      );
+      res.json({ files });
+    } catch (error) {
+      console.error("Failed to create starter files:", error);
+      const message = error instanceof Error ? error.message : "Unable to create starter files.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.delete("/:id/files/:fileId", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const fileId = Array.isArray(req.params.fileId) ? req.params.fileId[0] : req.params.fileId;
+    if (!id || !UUID_REGEX.test(id) || !fileId || !UUID_REGEX.test(fileId)) {
+      res.status(404).json({ status: 404, title: "File not found." });
+      return;
+    }
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      const deleted = await deleteSiteFile(project.id, fileId);
+      if (!deleted) {
+        res.status(404).json({ status: 404, title: "File not found." });
+        return;
+      }
+
+      res.status(204).send();
+    } catch (error) {
+      console.error("Failed to delete website file:", error);
+      const message = error instanceof Error ? error.message : "Unable to delete file.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.post("/:id/deploy", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
+      res.status(404).json({ status: 404, title: "Website not found." });
+      return;
+    }
+
+    const rawDuration =
+      req.body && typeof req.body === "object" ? req.body.duration : undefined;
+    const duration = isValidHostingDuration(rawDuration) ? rawDuration : "7d";
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      const result = await deployProjectSite(project.id, project.subdomain, duration);
+      if (result.error) {
+        res.status(result.status ?? 400).json({ status: result.status ?? 400, title: result.error });
+        return;
+      }
+
+      const updatedProject = await getProjectById(req.dbUser!.id, id);
+      const d = result.deployment!;
+      res.status(201).json({
+        website: updatedProject ? toProjectResponse(updatedProject) : toProjectResponse(project),
+        deployment: {
+          id: d.id,
+          version: d.version,
+          status: d.status,
+          url: d.url,
+          fileCount: d.fileCount,
+          totalBytes: d.totalBytes,
+          createdAt: d.createdAt
+        }
+      });
+    } catch (error) {
+      console.error("Failed to deploy website:", error);
+      const message = error instanceof Error ? error.message : "Unable to deploy website.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.post("/:id/duration", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
+      res.status(404).json({ status: 404, title: "Website not found." });
+      return;
+    }
+
+    const rawDuration =
+      req.body && typeof req.body === "object" ? req.body.duration : undefined;
+    if (!isValidHostingDuration(rawDuration)) {
+      res.status(400).json({ status: 400, title: "Invalid hosting duration." });
+      return;
+    }
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      await updateProjectHostingDuration(project.id, rawDuration);
+      const updatedProject = await getProjectById(req.dbUser!.id, id);
+      res.json({ website: toProjectResponse(updatedProject ?? project) });
+    } catch (error) {
+      console.error("Failed to update hosting duration:", error);
+      const message = error instanceof Error ? error.message : "Unable to update hosting duration.";
+      res.status(500).json({ status: 500, title: message });
+    }
+  });
+
+  router.post("/:id/unpublish", async (req: AuthRequest, res: Response) => {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    if (!id || !UUID_REGEX.test(id)) {
+      res.status(404).json({ status: 404, title: "Website not found." });
+      return;
+    }
+
+    try {
+      const project = await getProjectById(req.dbUser!.id, id);
+      if (!project) {
+        res.status(404).json({ status: 404, title: "Website not found." });
+        return;
+      }
+
+      await unpublishProjectSite(project.id);
+      const updatedProject = await getProjectById(req.dbUser!.id, id);
+      res.json({ website: toProjectResponse(updatedProject ?? project) });
+    } catch (error) {
+      console.error("Failed to stop website:", error);
+      const message = error instanceof Error ? error.message : "Unable to stop website.";
+      res.status(500).json({ status: 500, title: message });
+    }
   });
 
   return router;

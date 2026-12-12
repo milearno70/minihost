@@ -14,6 +14,10 @@
 uploads/
 sites/
 
+# Node.js / Vite
+node_modules/
+dist-client/
+
 # Tooling
 .DS_Store
 Thumbs.db

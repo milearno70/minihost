@@ -1,0 +1,35 @@
+name: MiniHost CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Build Backend Docker image
+        run: docker build -f Dockerfile.backend -t minihost-backend:ci .
+
+      - name: Build Frontend Docker image
+        run: docker build -f Dockerfile.frontend -t minihost-frontend:ci .

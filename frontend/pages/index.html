@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101828">
     <meta name="api-base-url" content="">
-    <title>MiniHost Dashboard</title>
+    <title>MiniHost — Temporary Code &amp; Website Hosting</title>
+    <meta name="description" content="Upload HTML/CSS/JS, C# (.NET / WinForms), SQL, and code projects, set a live duration, and share an instant link with teachers.">
+    <meta property="og:title" content="MiniHost — Temporary Code &amp; Website Hosting">
+    <meta property="og:description" content="Turn your code projects into live shareable sites with configurable active durations.">
     <link rel="stylesheet" href="../css/style.css">
   </head>
   <body class="auth-pending">
@@ -36,33 +39,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.3 2.5 3.5 5.5 3.5 9S14.3 18.5 12 21c-2.3-2.5-3.5-5.5-3.5-9S9.7 5.5 12 3z"/></svg>
             <span>Websites</span>
           </button>
-          <button class="nav-item" type="button" data-section="hosting-services">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>
-            <span>Hosting Services</span>
-            <span class="nav-badge">Soon</span>
-          </button>
-          <button class="nav-item" type="button" data-section="domains">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M3.5 9h17M3.5 15h17M12 3c2.2 2.5 3.2 5.5 3.2 9S14.2 18.5 12 21c-2.2-2.5-3.2-5.5-3.2-9S9.8 5.5 12 3z"/></svg>
-            <span>Domains</span>
-            <span class="nav-badge">Soon</span>
-          </button>
-          <button class="nav-item" type="button" data-section="databases">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg>
-            <span>Databases</span>
-            <span class="nav-badge">Soon</span>
-          </button>
-          <button class="nav-item" type="button" data-section="ssl-certificates">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg>
-            <span>SSL Certificates</span>
-            <span class="nav-badge">Soon</span>
-          </button>
 
           <p class="nav-label nav-label-secondary">Account</p>
-          <button class="nav-item" type="button" data-section="settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V20h-2.6v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1L7.6 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H6v-2.6h.5a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L9.4 6l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V5H15v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1v2.6h-.1a1.7 1.7 0 0 0-1.5 1.4z"/></svg>
-            <span>Settings</span>
-            <span class="nav-badge">Soon</span>
-          </button>
           <button class="nav-item" id="logout-button" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg>
             <span>Log out</span>
@@ -74,7 +52,7 @@
             <span class="status-dot" aria-hidden="true"></span>
             <div>
               <span class="environment-label">Environment</span>
-              <strong>Local development</strong>
+              <strong>Cloud workspace</strong>
             </div>
           </div>
         </div>
@@ -168,19 +146,20 @@
                 <div class="card-header">
                   <div>
                     <p class="card-kicker">Platform</p>
-                    <h2>Hosting services</h2>
+                    <h2>Live websites</h2>
                   </div>
-                  <button class="text-button" type="button" data-section="hosting-services">View all</button>
+                  <button class="text-button" type="button" data-section="websites">Manage websites</button>
                 </div>
-                <div class="empty-service">
+                <div class="empty-service" id="dashboard-live-empty">
                   <span class="empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>
                   </span>
                   <div>
-                    <strong>No live hosting services</strong>
-                    <p>Deployment endpoints and project services are not available yet.</p>
+                    <strong>No live hosting services yet</strong>
+                    <p>Create a website, add files in the File Manager, and click Deploy to publish it live.</p>
                   </div>
                 </div>
+                <div class="dashboard-live-list" id="dashboard-live-list" hidden></div>
               </article>
 
               <article class="card resources-card">
@@ -194,23 +173,16 @@
                   <div class="resource-item">
                     <div class="resource-heading">
                       <span>Websites</span>
-                      <strong>Manage in Websites</strong>
+                      <strong id="usage-websites-label">0 created</strong>
                     </div>
-                    <div class="resource-track"><span style="width: 0%"></span></div>
+                    <div class="resource-track"><span id="usage-websites-bar" style="width: 0%"></span></div>
                   </div>
                   <div class="resource-item">
                     <div class="resource-heading">
-                      <span>Databases</span>
-                      <strong>Unavailable</strong>
+                      <span>Live sites</span>
+                      <strong id="usage-live-label">0 live</strong>
                     </div>
-                    <div class="resource-track"><span style="width: 0%"></span></div>
-                  </div>
-                  <div class="resource-item">
-                    <div class="resource-heading">
-                      <span>SSL certificates</span>
-                      <strong>Unavailable</strong>
-                    </div>
-                    <div class="resource-track"><span style="width: 0%"></span></div>
+                    <div class="resource-track"><span id="usage-live-bar" style="width: 0%"></span></div>
                   </div>
                 </div>
               </article>
@@ -223,72 +195,209 @@
                   <h2>Recent activity</h2>
                 </div>
               </div>
-              <div class="activity-empty">
+              <div class="activity-empty" id="dashboard-activity-empty">
                 <span class="activity-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24"><path d="M4 12h3l2-5 4 10 2-5h5"/></svg>
                 </span>
                 <div>
-                  <strong>No recent activity</strong>
-                  <p>Deployment and account activity will appear here when backend activity tracking is implemented.</p>
+                  <strong>No recent deployments</strong>
+                  <p>Deployments for your websites will appear here once you publish a site.</p>
                 </div>
               </div>
+              <div class="dashboard-activity-list" id="dashboard-activity-list" hidden></div>
             </article>
           </section>
 
           <section class="websites-section" id="websites-section" data-page="websites" hidden>
-            <div class="page-heading">
-              <div>
-                <p class="eyebrow">Workspace</p>
-                <h1>Websites</h1>
-                <p class="page-description">Manage your website projects and their subdomains.</p>
+            <div id="websites-index-view">
+              <div class="page-heading">
+                <div>
+                  <p class="eyebrow">Workspace</p>
+                  <h1>Websites</h1>
+                  <p class="page-description">Manage your website projects, edit files, and publish live deployments.</p>
+                </div>
+                <button class="primary-button" id="website-create-button" type="button">
+                  <span aria-hidden="true">+</span>
+                  Create website
+                </button>
               </div>
-              <button class="primary-button" id="website-create-button" type="button">
-                <span aria-hidden="true">+</span>
-                Create website
+
+              <div class="website-error" id="websites-error" role="alert" hidden>
+                <span id="websites-error-message"></span>
+                <button class="text-button" id="websites-retry-button" type="button">Try again</button>
+              </div>
+
+              <p class="website-loading" id="websites-loading" role="status" aria-live="polite" hidden>
+                <span class="website-spinner" aria-hidden="true"></span>
+                Loading websites...
+              </p>
+
+              <div class="website-empty card" id="websites-empty" hidden>
+                <span class="coming-soon-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+                </span>
+                <h2>No websites yet</h2>
+                <p>Create a project to reserve its subdomain, upload HTML/CSS/JS, C#, or SQL files, choose how long it stays live, and share the link.</p>
+                <button class="primary-button" id="website-empty-create-button" type="button">Create your first website</button>
+              </div>
+
+              <div class="website-list" id="websites-list" aria-live="polite"></div>
+              <button class="secondary-button website-load-more" id="websites-load-more" type="button" hidden>
+                Load more
               </button>
             </div>
 
-            <div class="website-error" id="websites-error" role="alert" hidden>
-              <span id="websites-error-message"></span>
-              <button class="text-button" id="websites-retry-button" type="button">Try again</button>
-            </div>
-
-            <p class="website-loading" id="websites-loading" role="status" aria-live="polite" hidden>
-              <span class="website-spinner" aria-hidden="true"></span>
-              Loading websites...
-            </p>
-
-            <div class="website-empty card" id="websites-empty" hidden>
-              <span class="coming-soon-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-              </span>
-              <h2>No websites yet</h2>
-              <p>Create a website project to reserve its subdomain and manage its details.</p>
-              <button class="primary-button" id="website-empty-create-button" type="button">Create your first website</button>
-            </div>
-
-            <div class="website-list" id="websites-list" aria-live="polite"></div>
-            <button class="secondary-button website-load-more" id="websites-load-more" type="button" hidden>
-              Load more
-            </button>
-          </section>
-
-          <section class="placeholder-section" id="placeholder-section" data-page="placeholder" hidden>
-            <div class="page-heading">
-              <div>
-                <p class="eyebrow">MiniHost</p>
-                <h1 id="placeholder-title">Coming soon</h1>
-                <p class="page-description" id="placeholder-description">This section is not implemented yet.</p>
+            <div id="website-workspace-view" hidden>
+              <div class="page-heading workspace-header">
+                <div>
+                  <button class="text-button workspace-back-button" id="workspace-back-button" type="button">
+                    &larr; Back to websites
+                  </button>
+                  <div class="workspace-title-row">
+                    <h1 id="workspace-site-name">Website</h1>
+                    <span class="website-status" id="workspace-site-status">Draft</span>
+                    <span class="workspace-runtime-badge" id="workspace-site-runtime" hidden></span>
+                    <span class="workspace-expiry-badge" id="workspace-site-expiry" hidden></span>
+                  </div>
+                  <p class="page-description" id="workspace-site-subdomain"></p>
+                </div>
+                <div class="workspace-header-actions">
+                  <label class="workspace-duration-control" for="workspace-duration-select">
+                    <span>Active for</span>
+                    <select id="workspace-duration-select" aria-label="Hosting duration">
+                      <option value="1h">1 hour</option>
+                      <option value="24h">24 hours</option>
+                      <option value="3d">3 days</option>
+                      <option value="7d" selected>7 days</option>
+                      <option value="30d">30 days</option>
+                      <option value="never">No limit</option>
+                    </select>
+                  </label>
+                  <button class="secondary-button workspace-open-link" id="workspace-copy-link" type="button" hidden>
+                    Copy link
+                  </button>
+                  <a class="secondary-button workspace-open-link" id="workspace-open-live" href="#" target="_blank" rel="noopener noreferrer" hidden>
+                    Open live site
+                  </a>
+                  <button class="secondary-button is-danger-btn" id="workspace-stop-button" type="button" hidden>
+                    Stop site
+                  </button>
+                  <button class="primary-button" id="workspace-deploy-button" type="button">
+                    Deploy website
+                  </button>
+                </div>
               </div>
+
+              <div class="workspace-banner" id="workspace-banner" role="status" hidden></div>
+
+              <p class="website-loading" id="workspace-loading" role="status" hidden>
+                <span class="website-spinner" aria-hidden="true"></span>
+                Loading website files...
+              </p>
+
+              <div class="workspace-grid" id="workspace-grid" hidden>
+                <aside class="card workspace-files-panel" id="workspace-files-panel" aria-label="Website files">
+                  <div class="card-header workspace-panel-header">
+                    <div>
+                      <p class="card-kicker">File Manager</p>
+                      <h2>Site files</h2>
+                    </div>
+                    <div class="workspace-panel-tools">
+                      <button class="secondary-button workspace-small-btn" id="workspace-upload-trigger" type="button">
+                        Files
+                      </button>
+                      <button class="secondary-button workspace-small-btn" id="workspace-upload-folder-trigger" type="button">
+                        Folder
+                      </button>
+                      <input
+                        id="workspace-file-upload"
+                        type="file"
+                        multiple
+                        accept=".html,.htm,.css,.js,.mjs,.ts,.tsx,.jsx,.json,.svg,.txt,.xml,.md,.sql,.cs,.csproj,.cshtml,.razor,.sln,.config,.resx,.xaml,.settings,.py,.java,.c,.cpp,.h,.hpp,.php,.yaml,.yml"
+                        hidden
+                      >
+                      <input
+                        id="workspace-folder-upload"
+                        type="file"
+                        webkitdirectory
+                        multiple
+                        hidden
+                      >
+                    </div>
+                  </div>
+                  <p class="workspace-drop-hint">Drag &amp; drop files or a project folder below</p>
+
+                  <form class="workspace-new-file-form" id="workspace-new-file-form">
+                    <input
+                      id="workspace-new-file-path"
+                      type="text"
+                      placeholder="e.g. index.html or Program.cs"
+                      maxlength="200"
+                      autocomplete="off"
+                      required
+                    >
+                    <button class="secondary-button workspace-small-btn" type="submit">Add</button>
+                  </form>
+
+                  <div class="workspace-starter-box" id="workspace-starter-box" hidden>
+                    <p>No files yet. Start quickly with a starter template:</p>
+                    <div class="workspace-starter-actions">
+                      <button class="primary-button workspace-small-btn" id="workspace-starter-button" type="button">
+                        HTML / CSS / JS
+                      </button>
+                      <button class="secondary-button workspace-small-btn" id="workspace-starter-csharp-button" type="button">
+                        C# (ASP.NET Core)
+                      </button>
+                    </div>
+                  </div>
+
+                  <ul class="workspace-file-list" id="workspace-file-list"></ul>
+                </aside>
+
+                <section class="card workspace-editor-panel" aria-label="Code editor">
+                  <div class="card-header workspace-panel-header">
+                    <div>
+                      <p class="card-kicker">Editor</p>
+                      <h2 id="workspace-editor-filename">Select a file</h2>
+                    </div>
+                    <div class="workspace-editor-actions" id="workspace-editor-actions" hidden>
+                      <span class="workspace-unsaved-badge" id="workspace-unsaved-badge" hidden>Unsaved</span>
+                      <button class="secondary-button workspace-small-btn is-danger-btn" id="workspace-delete-file-button" type="button">
+                        Delete
+                      </button>
+                      <button class="primary-button workspace-small-btn" id="workspace-save-file-button" type="button">
+                        Save file
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="workspace-editor-empty" id="workspace-editor-empty">
+                    <p>Select a file from the left panel, upload a project folder, or create a file (such as <strong>index.html</strong> or <strong>Program.cs</strong>).</p>
+                  </div>
+
+                  <textarea
+                    class="workspace-editor-textarea"
+                    id="workspace-editor-textarea"
+                    spellcheck="false"
+                    aria-label="File content editor"
+                    hidden
+                  ></textarea>
+                </section>
+              </div>
+
+              <article class="card workspace-deployments-card" id="workspace-deployments-card" hidden>
+                <div class="card-header">
+                  <div>
+                    <p class="card-kicker">Releases</p>
+                    <h2>Deployment history</h2>
+                  </div>
+                </div>
+                <div class="workspace-deployments-empty" id="workspace-deployments-empty">
+                  <p>No deployments yet. Upload your project files, select an active duration, and click <strong>Deploy website</strong> to publish.</p>
+                </div>
+                <ul class="workspace-deployments-list" id="workspace-deployments-list" hidden></ul>
+              </article>
             </div>
-            <article class="card coming-soon-card">
-              <span class="coming-soon-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-              </span>
-              <h2>Coming soon</h2>
-              <p id="placeholder-message">This feature requires additional backend functionality.</p>
-              <button class="secondary-button" type="button" data-section="dashboard">Back to dashboard</button>
-            </article>
           </section>
         </main>
       </div>

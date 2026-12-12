@@ -12,7 +12,7 @@
   <body class="auth-page">
     <main class="auth-layout">
       <section class="auth-intro" aria-label="MiniHost">
-        <a class="auth-brand" href="index.html">
+        <a class="auth-brand" href="/pages/index.html">
           <span class="brand-mark" aria-hidden="true">M</span>
           <span>MiniHost</span>
         </a>
@@ -28,71 +28,23 @@
         <div class="auth-card-heading">
           <p class="auth-eyebrow">GET STARTED</p>
           <h2 id="auth-title">Create your account</h2>
-          <p>Enter your details to set up your workspace.</p>
+          <p>Sign up with your Google account to create your MiniHost workspace.</p>
         </div>
 
         <div class="auth-message" id="form-error" role="alert" aria-live="polite" tabindex="-1" hidden></div>
 
-        <form data-auth-form="register">
-          <div class="auth-field">
-            <label for="display-name">Full name</label>
-            <input
-              id="display-name"
-              name="displayName"
-              type="text"
-              autocomplete="name"
-              maxlength="200"
-              placeholder="Your name"
-              aria-describedby="display-name-error"
-              required>
-            <p class="auth-field-error" id="display-name-error" data-field-error="displayName" hidden></p>
-          </div>
-
-          <div class="auth-field">
-            <label for="email">Email address</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              autocomplete="email"
-              maxlength="320"
-              placeholder="you@example.com"
-              aria-describedby="email-error"
-              required>
-            <p class="auth-field-error" id="email-error" data-field-error="email" hidden></p>
-          </div>
-
-          <div class="auth-field">
-            <label for="password">Password</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="new-password"
-              minlength="8"
-              aria-describedby="password-hint password-error"
-              required>
-            <p class="auth-hint" id="password-hint">Use at least 8 characters.</p>
-            <p class="auth-field-error" id="password-error" data-field-error="password" hidden></p>
-          </div>
-
-          <div class="auth-field">
-            <label for="confirm-password">Confirm password</label>
-            <input
-              id="confirm-password"
-              name="confirmPassword"
-              type="password"
-              autocomplete="new-password"
-              aria-describedby="confirm-password-error"
-              required>
-            <p class="auth-field-error" id="confirm-password-error" data-field-error="confirmPassword" hidden></p>
-          </div>
-
-          <button class="auth-submit" type="submit">
-            <span data-button-label>Create account</span>
-            <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
-          </button>
-        </form>
+        <button
+          class="auth-submit auth-submit-google"
+          id="google-auth-button"
+          type="button"
+          data-default-label="Sign up with Google"
+        >
+          <svg class="google-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"/>
+          </svg>
+          <span data-button-label>Sign up with Google</span>
+          <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
+        </button>
 
         <p class="auth-switch">Already have an account? <a href="login.html">Sign in</a></p>
       </section>

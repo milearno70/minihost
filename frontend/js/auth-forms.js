@@ -1,155 +1,77 @@
 "use strict";
 
-import { ApiError, login, register } from "./auth.js";
+import { ApiError, loginWithGoogle, restoreSession } from "./auth.js";
 
-const form = document.querySelector("[data-auth-form]");
+const googleButton = document.getElementById("google-auth-button");
+const buttonLabel = googleButton?.querySelector("[data-button-label]");
+const spinner = googleButton?.querySelector("[data-button-spinner]");
+const generalError = document.getElementById("form-error");
 
-if (form) {
-  const formType = form.dataset.authForm;
-  const submitButton = form.querySelector('button[type="submit"]');
-  const buttonLabel = submitButton.querySelector("[data-button-label]");
-  const spinner = submitButton.querySelector("[data-button-spinner]");
-  const generalError = document.getElementById("form-error");
-  const fieldNames = {
-    Email: "email",
-    Password: "password",
-    DisplayName: "displayName"
-  };
-  let isSubmitting = false;
+let isSubmitting = false;
 
-  function clearFieldError(fieldName) {
-    const field = form.elements.namedItem(fieldName);
-    const error = form.querySelector(`[data-field-error="${fieldName}"]`);
-    if (field instanceof HTMLElement) {
-      field.removeAttribute("aria-invalid");
-      if (field instanceof HTMLInputElement) {
-        field.setCustomValidity("");
-      }
-    }
-    if (error) {
-      error.textContent = "";
-      error.hidden = true;
-    }
+function showGeneralError(message) {
+  if (!generalError) {
+    return;
   }
+  generalError.textContent = message;
+  generalError.hidden = false;
+  generalError.focus();
+}
 
-  function showFieldError(fieldName, message) {
-    const field = form.elements.namedItem(fieldName);
-    const error = form.querySelector(`[data-field-error="${fieldName}"]`);
-    if (field instanceof HTMLElement) {
-      field.setAttribute("aria-invalid", "true");
-    }
-    if (error) {
-      error.textContent = message;
-      error.hidden = false;
-    }
+function setSubmitting(submitting) {
+  if (!googleButton || !buttonLabel || !spinner) {
+    return;
   }
+  isSubmitting = submitting;
+  googleButton.disabled = submitting;
+  googleButton.setAttribute("aria-busy", String(submitting));
+  const defaultLabel = googleButton.dataset.defaultLabel || "Continue with Google";
+  buttonLabel.textContent = submitting ? "Connecting to Google..." : defaultLabel;
+  spinner.hidden = !submitting;
+}
 
-  function clearErrors() {
-    generalError.textContent = "";
-    generalError.hidden = true;
-    Object.values(fieldNames).forEach(clearFieldError);
-    clearFieldError("confirmPassword");
+const notice = new URLSearchParams(window.location.search).get("notice");
+if (notice === "session") {
+  showGeneralError("Your session has expired. Sign in with Google to continue.");
+} else if (notice === "logout-failed") {
+  showGeneralError("You were signed out on this device.");
+} else if (notice === "signed-out") {
+  showGeneralError("You have been signed out.");
+}
+
+async function checkExistingSession() {
+  if (await restoreSession()) {
+    window.location.replace(new URL("/pages/index.html", window.location.origin).href);
   }
+}
 
-  function showGeneralError(message) {
-    generalError.textContent = message;
-    generalError.hidden = false;
-    generalError.focus();
-  }
+void checkExistingSession();
 
-  function showBackendErrors(error) {
-    for (const [serverField, messages] of Object.entries(error.fieldErrors)) {
-      const fieldName = fieldNames[serverField];
-      if (!fieldName || !Array.isArray(messages)) {
-        continue;
-      }
-      const message = messages.filter((value) => typeof value === "string").join(" ");
-      if (message) {
-        showFieldError(fieldName, message);
-      }
-    }
-
-    if (error.status === 409) {
-      showFieldError("email", error.message);
-    }
-  }
-
-  function setSubmitting(submitting) {
-    isSubmitting = submitting;
-    submitButton.disabled = submitting;
-    submitButton.setAttribute("aria-busy", String(submitting));
-    buttonLabel.textContent = submitting
-      ? formType === "register" ? "Creating account..." : "Signing in..."
-      : formType === "register" ? "Create account" : "Sign in";
-    spinner.hidden = !submitting;
-  }
-
-  form.querySelectorAll("input").forEach((input) => {
-    input.addEventListener("input", () => {
-      clearFieldError(input.name);
-      generalError.hidden = true;
-      if (input.name === "password" || input.name === "confirmPassword") {
-        clearFieldError("confirmPassword");
-      }
-    });
-  });
-
-  const notice = new URLSearchParams(window.location.search).get("notice");
-  if (notice === "session") {
-    showGeneralError("Your session has expired. Sign in to continue.");
-  } else if (notice === "logout-failed") {
-    showGeneralError(
-      "You were signed out on this device, but the server could not confirm revocation. Check your connection and sign out again."
-    );
-  } else if (notice === "signed-out") {
-    generalError.textContent = "You have been signed out.";
-    generalError.hidden = false;
-  }
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+if (googleButton) {
+  googleButton.addEventListener("click", async () => {
     if (isSubmitting) {
       return;
     }
 
-    clearErrors();
-    if (formType === "register") {
-      const password = form.elements.namedItem("password");
-      const confirmPassword = form.elements.namedItem("confirmPassword");
-      if (password.value !== confirmPassword.value) {
-        confirmPassword.setCustomValidity("Passwords do not match.");
-        showFieldError("confirmPassword", "Passwords do not match.");
-      } else {
-        confirmPassword.setCustomValidity("");
-      }
-    }
-
-    if (!form.reportValidity()) {
-      return;
+    if (generalError) {
+      generalError.textContent = "";
+      generalError.hidden = true;
     }
 
     setSubmitting(true);
-    const formData = new FormData(form);
-
     try {
-      const response = formType === "register"
-        ? await register({
-          displayName: formData.get("displayName").trim(),
-          email: formData.get("email").trim(),
-          password: formData.get("password")
-        })
-        : await login({
-          email: formData.get("email").trim(),
-          password: formData.get("password")
-        });
-
-      window.location.replace(new URL("index.html", window.location.href).href);
+      await loginWithGoogle();
+      window.location.replace(new URL("/pages/index.html", window.location.origin).href);
     } catch (error) {
-      if (error instanceof ApiError) {
-        showBackendErrors(error);
+      const code = error && typeof error === "object" && "code" in error ? error.code : "";
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        showGeneralError("Google sign-in was cancelled. Click the button to try again.");
+      } else if (code === "auth/popup-blocked") {
+        showGeneralError("Pop-up was blocked by your browser. Allow pop-ups for this site and try again.");
+      } else if (error instanceof ApiError) {
         showGeneralError(error.message);
       } else {
-        showGeneralError("Unable to reach MiniHost. Check your connection and try again.");
+        showGeneralError("Unable to sign in with Google right now. Please try again.");
       }
     } finally {
       setSubmitting(false);

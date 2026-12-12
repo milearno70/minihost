@@ -1,13 +1,12 @@
 "use strict";
 
+import { auth, logOut, signInWithGoogle } from "./firebase.js";
+
 const apiMeta = document.querySelector('meta[name="api-base-url"]');
 const configuredApiBaseUrl = apiMeta?.getAttribute("content")?.trim() ?? "";
 const apiBaseUrl = configuredApiBaseUrl.replace(/\/+$/, "");
 
-let accessToken = null;
 let authenticatedUser = null;
-let refreshInFlight = null;
-let sessionGeneration = 0;
 let loginRedirectStarted = false;
 
 export class ApiError extends Error {
@@ -43,9 +42,11 @@ async function readJson(response) {
 function createApiError(response, payload) {
   const message = typeof payload?.title === "string"
     ? payload.title
-    : response.status === 403
-      ? "You do not have permission to perform this action."
-      : `The request failed with status ${response.status}.`;
+    : typeof payload?.error === "string"
+      ? payload.error
+      : response.status === 403
+        ? "You do not have permission to perform this action."
+        : `The request failed with status ${response.status}.`;
 
   return new ApiError(
     message,
@@ -54,100 +55,73 @@ function createApiError(response, payload) {
   );
 }
 
-function setSession(payload) {
-  if (!payload || typeof payload.accessToken !== "string" || !payload.accessToken) {
-    throw new Error("The authentication response did not contain an access token.");
-  }
-
-  accessToken = payload.accessToken;
-  authenticatedUser = {
-    id: payload.userId ?? payload.id ?? null,
-    email: payload.email ?? "",
-    displayName: payload.displayName ?? ""
-  };
-  sessionGeneration += 1;
-}
-
-function clearSession() {
-  accessToken = null;
-  authenticatedUser = null;
-  sessionGeneration += 1;
-}
-
 export function getAuthenticatedUser() {
   return authenticatedUser;
 }
 
-function requestCredentials(path) {
-  return path.startsWith("/api/auth/") ? "include" : "omit";
-}
-
-async function sendRequest(path, options = {}) {
+async function sendRequest(path, options = {}, forceRefreshToken = false) {
   const {
     authenticated = true,
     retryOnUnauthorized: _retryOnUnauthorized,
     headers: suppliedHeaders,
     ...fetchOptions
   } = options;
+
   const headers = new Headers(suppliedHeaders ?? {});
 
-  if (authenticated && accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
+  if (authenticated) {
+    await auth.authStateReady();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new ApiError("Your session has expired. Sign in to continue.", 401);
+    }
+
+    const token = await currentUser.getIdToken(forceRefreshToken);
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   return fetch(apiUrl(path), {
     ...fetchOptions,
-    headers,
-    credentials: requestCredentials(path)
+    headers
   });
 }
 
-async function refreshAccessToken() {
-  if (refreshInFlight) {
-    return refreshInFlight;
-  }
-
-  const startedAtGeneration = sessionGeneration;
-  refreshInFlight = (async () => {
-    try {
-      const response = await sendRequest("/api/auth/refresh", {
-        method: "POST",
-        headers: { Accept: "application/json" },
-        authenticated: false
-      });
-      const payload = await readJson(response);
-      if (!response.ok) {
-        clearSession();
-        return false;
-      }
-
-      if (sessionGeneration !== startedAtGeneration) {
-        return false;
-      }
-
-      setSession(payload);
-      return true;
-    } catch {
-      if (sessionGeneration === startedAtGeneration) {
-        clearSession();
-      }
-      return false;
-    } finally {
-      refreshInFlight = null;
-    }
-  })();
-
-  return refreshInFlight;
-}
-
 export async function restoreSession() {
-  return refreshAccessToken();
+  try {
+    await auth.authStateReady();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      authenticatedUser = null;
+      return false;
+    }
+
+    const response = await sendRequest("/api/auth/me", {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      authenticatedUser = null;
+      return false;
+    }
+
+    const payload = await readJson(response);
+    authenticatedUser = {
+      id: payload?.id ?? null,
+      uid: payload?.uid ?? currentUser.uid,
+      email: payload?.email ?? currentUser.email ?? "",
+      displayName: payload?.displayName ?? currentUser.displayName ?? ""
+    };
+    return true;
+  } catch {
+    authenticatedUser = null;
+    return false;
+  }
 }
 
 export async function apiRequest(path, options = {}) {
   const authenticated = options.authenticated !== false;
   const retryOnUnauthorized = options.retryOnUnauthorized !== false;
-  let response = await sendRequest(path, options);
+  let response = await sendRequest(path, options, false);
 
   if (response.status === 403) {
     throw createApiError(response, await readJson(response));
@@ -157,19 +131,20 @@ export async function apiRequest(path, options = {}) {
     return response;
   }
 
-  if (!await refreshAccessToken()) {
-    clearSession();
+  try {
+    response = await sendRequest(path, options, true);
+  } catch (error) {
+    authenticatedUser = null;
     redirectToLogin("session");
-    throw createApiError(response, await readJson(response));
+    throw error;
   }
 
-  response = await sendRequest(path, options);
   if (response.status === 403) {
     throw createApiError(response, await readJson(response));
   }
 
   if (response.status === 401) {
-    clearSession();
+    authenticatedUser = null;
     redirectToLogin("session");
     throw createApiError(response, await readJson(response));
   }
@@ -177,45 +152,31 @@ export async function apiRequest(path, options = {}) {
   return response;
 }
 
-async function authenticate(path, credentials) {
-  const response = await sendRequest(path, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(credentials),
-    authenticated: false
+export async function loginWithGoogle() {
+  const credential = await signInWithGoogle();
+  const response = await sendRequest("/api/auth/me", {
+    method: "GET",
+    headers: { Accept: "application/json" }
   });
   const payload = await readJson(response);
   if (!response.ok) {
     throw createApiError(response, payload);
   }
 
-  setSession(payload);
-  return payload;
-}
-
-export function login(credentials) {
-  return authenticate("/api/auth/login", credentials);
-}
-
-export function register(details) {
-  return authenticate("/api/auth/register", details);
+  authenticatedUser = {
+    id: payload?.id ?? null,
+    uid: payload?.uid ?? credential.user.uid,
+    email: payload?.email ?? credential.user.email ?? "",
+    displayName: payload?.displayName ?? credential.user.displayName ?? ""
+  };
+  return authenticatedUser;
 }
 
 export async function logout() {
   try {
-    const response = await sendRequest("/api/auth/logout", {
-      method: "POST",
-      headers: { Accept: "application/json" },
-      authenticated: false
-    });
-    if (!response.ok) {
-      throw createApiError(response, await readJson(response));
-    }
+    await logOut();
   } finally {
-    clearSession();
+    authenticatedUser = null;
   }
 }
 
@@ -225,7 +186,7 @@ export function redirectToLogin(notice) {
   }
   loginRedirectStarted = true;
 
-  const loginUrl = new URL("../pages/login.html", import.meta.url);
+  const loginUrl = new URL("/pages/login.html", window.location.origin);
   if (notice) {
     loginUrl.searchParams.set("notice", notice);
   }
