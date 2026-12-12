@@ -2,11 +2,7 @@
 
 const apiMeta = document.querySelector('meta[name="api-base-url"]');
 const configuredApiBaseUrl = apiMeta?.getAttribute("content")?.trim() ?? "";
-const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-const apiBaseUrl = configuredApiBaseUrl.replace(/\/+$/, "")
-  || (isLocalHost
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : "");
+const apiBaseUrl = configuredApiBaseUrl.replace(/\/+$/, "");
 
 let accessToken = null;
 let authenticatedUser = null;
