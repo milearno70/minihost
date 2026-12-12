@@ -6,6 +6,9 @@ builder.Services.AddMiniHostApi(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseRouting();
+app.UseCors();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

@@ -14,6 +14,6 @@ public sealed class Project
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    public User Owner { get; set; } = null!;
+    public ApplicationUser Owner { get; set; } = null!;
     public ICollection<Deployment> Deployments { get; set; } = new List<Deployment>();
 }

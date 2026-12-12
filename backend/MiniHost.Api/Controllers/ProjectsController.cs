@@ -9,6 +9,7 @@ namespace MiniHost.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/projects")]
+[Route("api/websites")]
 public sealed class ProjectsController(IProjectService projectService) : ControllerBase
 {
     [HttpGet]
@@ -89,7 +90,10 @@ public sealed class ProjectsController(IProjectService projectService) : Control
         }
 
         var project = result.Project!;
-        return CreatedAtAction(nameof(GetById), new { id = project.Id }, project);
+        var resource = Request.Path.StartsWithSegments("/api/websites")
+            ? "websites"
+            : "projects";
+        return Created($"/api/{resource}/{project.Id}", project);
     }
 
     [HttpPut("{id:guid}")]

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101828">
+    <meta name="api-base-url" content="">
+    <title>Sign in | MiniHost</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <script type="module" src="../js/auth-forms.js"></script>
+  </head>
+  <body class="auth-page">
+    <main class="auth-layout">
+      <section class="auth-intro" aria-label="MiniHost">
+        <a class="auth-brand" href="index.html">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <span>MiniHost</span>
+        </a>
+        <div class="auth-intro-copy">
+          <p class="auth-eyebrow">HOSTING CONTROL PANEL</p>
+          <h1>Your sites.<br>One clear view.</h1>
+          <p>Manage your hosting workspace from a secure, focused dashboard.</p>
+        </div>
+        <p class="auth-intro-footer">Secure access to your MiniHost workspace</p>
+      </section>
+
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="auth-card-heading">
+          <p class="auth-eyebrow">WELCOME BACK</p>
+          <h2 id="auth-title">Sign in to MiniHost</h2>
+          <p>Use your account email and password to continue.</p>
+        </div>
+
+        <div class="auth-message" id="form-error" role="alert" aria-live="polite" tabindex="-1" hidden></div>
+
+        <form data-auth-form="login">
+          <div class="auth-field">
+            <label for="email">Email address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="320"
+              placeholder="you@example.com"
+              aria-describedby="email-error"
+              required>
+            <p class="auth-field-error" id="email-error" data-field-error="email" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required>
+            <p class="auth-field-error" id="password-error" data-field-error="password" hidden></p>
+          </div>
+
+          <button class="auth-submit" type="submit">
+            <span data-button-label>Sign in</span>
+            <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
+          </button>
+        </form>
+
+        <p class="auth-switch">New to MiniHost? <a href="register.html">Create an account</a></p>
+      </section>
+    </main>
+  </body>
+</html>

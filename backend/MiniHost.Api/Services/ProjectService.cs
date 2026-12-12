@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace MiniHost.Api.Services;
 
-public sealed class ProjectService(AppDbContext dbContext) : IProjectService
+public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectService
 {
     private static readonly HashSet<string> ReservedSubdomains =
     [

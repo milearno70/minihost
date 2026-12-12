@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101828">
+    <meta name="api-base-url" content="">
+    <title>Create account | MiniHost</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <script type="module" src="../js/auth-forms.js"></script>
+  </head>
+  <body class="auth-page">
+    <main class="auth-layout">
+      <section class="auth-intro" aria-label="MiniHost">
+        <a class="auth-brand" href="index.html">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <span>MiniHost</span>
+        </a>
+        <div class="auth-intro-copy">
+          <p class="auth-eyebrow">YOUR HOSTING WORKSPACE</p>
+          <h1>Start with a<br>secure foundation.</h1>
+          <p>Create an account to access your MiniHost control panel.</p>
+        </div>
+        <p class="auth-intro-footer">One account for your MiniHost workspace</p>
+      </section>
+
+      <section class="auth-card" aria-labelledby="auth-title">
+        <div class="auth-card-heading">
+          <p class="auth-eyebrow">GET STARTED</p>
+          <h2 id="auth-title">Create your account</h2>
+          <p>Enter your details to set up your workspace.</p>
+        </div>
+
+        <div class="auth-message" id="form-error" role="alert" aria-live="polite" tabindex="-1" hidden></div>
+
+        <form data-auth-form="register">
+          <div class="auth-field">
+            <label for="display-name">Full name</label>
+            <input
+              id="display-name"
+              name="displayName"
+              type="text"
+              autocomplete="name"
+              maxlength="200"
+              placeholder="Your name"
+              aria-describedby="display-name-error"
+              required>
+            <p class="auth-field-error" id="display-name-error" data-field-error="displayName" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="email">Email address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="320"
+              placeholder="you@example.com"
+              aria-describedby="email-error"
+              required>
+            <p class="auth-field-error" id="email-error" data-field-error="email" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="8"
+              aria-describedby="password-hint password-error"
+              required>
+            <p class="auth-hint" id="password-hint">Use at least 8 characters.</p>
+            <p class="auth-field-error" id="password-error" data-field-error="password" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="confirm-password">Confirm password</label>
+            <input
+              id="confirm-password"
+              name="confirmPassword"
+              type="password"
+              autocomplete="new-password"
+              aria-describedby="confirm-password-error"
+              required>
+            <p class="auth-field-error" id="confirm-password-error" data-field-error="confirmPassword" hidden></p>
+          </div>
+
+          <button class="auth-submit" type="submit">
+            <span data-button-label>Create account</span>
+            <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
+          </button>
+        </form>
+
+        <p class="auth-switch">Already have an account? <a href="login.html">Sign in</a></p>
+      </section>
+    </main>
+  </body>
+</html>

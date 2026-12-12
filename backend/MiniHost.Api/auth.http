@@ -23,8 +23,30 @@ Content-Type: application/json
 
 > {%
   client.global.set("token", response.body.accessToken);
+  client.global.set("refreshToken", response.body.refreshToken);
 %}
 
 ### Current user
 GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{token}}
+
+### Refresh tokens
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+> {%
+  client.global.set("token", response.body.accessToken);
+  client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### Logout
+POST {{baseUrl}}/api/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}

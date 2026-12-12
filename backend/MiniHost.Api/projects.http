@@ -52,3 +52,40 @@ Content-Type: application/json
 ### Verify another user cannot delete the project (expect 404)
 DELETE {{baseUrl}}/api/projects/{{projectId}}
 Authorization: Bearer {{otherUserToken}}
+
+### List current user's websites (the same records exposed as projects)
+GET {{baseUrl}}/api/websites?page=1&pageSize=20
+Authorization: Bearer {{ownerToken}}
+
+### Get a website
+GET {{baseUrl}}/api/websites/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+
+### Create a website
+POST {{baseUrl}}/api/websites
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "name": "My Blog",
+  "description": "Personal writing",
+  "subdomain": "my-blog"
+}
+
+### Update website details (subdomain remains immutable)
+PUT {{baseUrl}}/api/websites/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+Content-Type: application/json
+
+{
+  "name": "Updated Blog",
+  "description": "Updated writing site"
+}
+
+### Delete a website
+DELETE {{baseUrl}}/api/websites/{{projectId}}
+Authorization: Bearer {{ownerToken}}
+
+### Verify another user cannot read a website (expect 404)
+GET {{baseUrl}}/api/websites/{{projectId}}
+Authorization: Bearer {{otherUserToken}}
