@@ -3,12 +3,15 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101828">
+    <meta name="theme-color" content="#45314D">
     <meta name="api-base-url" content="">
     <title>MiniHost — Temporary Code &amp; Website Hosting</title>
     <meta name="description" content="Upload HTML/CSS/JS, C# (.NET / WinForms), SQL, and code projects, set a live duration, and share an instant link with teachers.">
     <meta property="og:title" content="MiniHost — Temporary Code &amp; Website Hosting">
     <meta property="og:description" content="Turn your code projects into live shareable sites with configurable active durations.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="../css/style.css">
   </head>
   <body class="auth-pending">
@@ -39,6 +42,12 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.3 2.5 3.5 5.5 3.5 9S14.3 18.5 12 21c-2.3-2.5-3.5-5.5-3.5-9S9.7 5.5 12 3z"/></svg>
             <span>Websites</span>
           </button>
+
+          <p class="nav-label nav-label-secondary" id="admin-nav-label" hidden>Administration</p>
+          <a class="nav-item" id="admin-nav-link" href="/admin" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v5c0 4.5-3 8.2-7 9-4-.8-7-4.5-7-9V7l7-4z"/><path d="M9.5 12.2l1.8 1.8 3.5-3.8"/></svg>
+            <span>Admin panel</span>
+          </a>
 
           <p class="nav-label nav-label-secondary">Account</p>
           <button class="nav-item" id="logout-button" type="button">

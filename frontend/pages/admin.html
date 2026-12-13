@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#45314D">
+    <meta name="api-base-url" content="">
+    <title>Admin Console — MiniHost</title>
+    <meta name="description" content="MiniHost platform administration console for managing users, projects, deployments, and PostgreSQL system health.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="../css/admin.css">
+  </head>
+  <body class="admin-pending">
+    <!-- Session verification gate -->
+    <div class="admin-gate" id="admin-auth-gate" role="status" aria-live="polite">
+      <div class="admin-gate-card">
+        <span class="admin-brand-mark" aria-hidden="true">M</span>
+        <h1>Verifying administrator session</h1>
+        <p>Checking authentication credentials and access permissions...</p>
+      </div>
+    </div>
+
+    <!-- Sign-in screen when unauthenticated -->
+    <main class="admin-gate" id="admin-signin-view" hidden>
+      <section class="admin-gate-card admin-gate-panel" aria-labelledby="admin-signin-title">
+        <div class="admin-gate-brand">
+          <span class="admin-brand-mark" aria-hidden="true">M</span>
+          <div>
+            <span class="admin-kicker">MINIHOST PLATFORM</span>
+            <h1 id="admin-signin-title">Admin Console Sign In</h1>
+          </div>
+        </div>
+        <p class="admin-gate-copy">Sign in with your email and password or an administrator Google account.</p>
+        <div class="admin-alert is-error" id="admin-signin-error" role="alert" hidden></div>
+
+        <form class="admin-gate-form" id="admin-login-form" novalidate>
+          <div class="form-field">
+            <label for="admin-login-email">Email Address</label>
+            <input id="admin-login-email" name="email" type="email" autocomplete="email" placeholder="admin@example.com" required>
+          </div>
+          <div class="form-field">
+            <label for="admin-login-password">Password</label>
+            <input id="admin-login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
+          </div>
+          <button class="btn btn-primary btn-block" id="admin-password-signin-btn" type="submit">
+            Sign in with Email
+          </button>
+        </form>
+
+        <div class="admin-gate-divider" aria-hidden="true"><span>or</span></div>
+
+        <div class="admin-gate-actions">
+          <button class="btn btn-secondary btn-block" id="admin-google-signin-btn" type="button">
+            Continue with Google
+          </button>
+          <a class="btn btn-ghost btn-block" href="/pages/register.html?next=%2Fadmin">Create an account</a>
+          <a class="btn btn-ghost btn-block" href="/">Back to User Workspace</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bootstrap or 403 Forbidden view -->
+    <main class="admin-gate" id="admin-access-view" hidden>
+      <section class="admin-gate-card admin-gate-panel" aria-labelledby="admin-access-title">
+        <div class="admin-gate-brand">
+          <span class="admin-brand-mark" aria-hidden="true">M</span>
+          <div>
+            <span class="admin-kicker" id="admin-access-kicker">ACCESS CONTROL</span>
+            <h1 id="admin-access-title">Administrator Access Required</h1>
+          </div>
+        </div>
+        <p class="admin-gate-copy" id="admin-access-message">
+          Your account does not currently have administrator privileges.
+        </p>
+        <div class="admin-access-account">
+          <span class="admin-access-label">Signed in as</span>
+          <strong id="admin-access-email"></strong>
+        </div>
+        <div class="admin-alert is-error" id="admin-access-error" role="alert" hidden></div>
+        <div class="admin-gate-actions">
+          <button class="btn btn-primary btn-block" id="admin-bootstrap-btn" type="button" hidden>
+            Claim Initial Admin Access
+          </button>
+          <a class="btn btn-secondary btn-block" href="/">Return to Workspace</a>
+          <button class="btn btn-ghost btn-block" id="admin-access-logout-btn" type="button">
+            Sign out
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Authenticated Admin Dashboard Shell -->
+    <div class="admin-shell" id="admin-shell" hidden>
+      <aside class="admin-sidebar" id="admin-sidebar" aria-label="Admin navigation">
+        <div class="admin-sidebar-header">
+          <a class="admin-brand" href="#overview" data-admin-nav="overview">
+            <span class="admin-brand-mark" aria-hidden="true">M</span>
+            <div class="admin-brand-text">
+              <strong>MiniHost</strong>
+              <span>Admin Console</span>
+            </div>
+          </a>
+          <button class="admin-sidebar-close" id="admin-sidebar-close" type="button" aria-label="Close navigation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <nav class="admin-nav">
+          <p class="admin-nav-heading">Platform</p>
+          <button class="admin-nav-item is-active" type="button" data-admin-nav="overview" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Overview</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-nav="users">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Users</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-nav="projects">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+            <span>Projects</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-nav="deployments">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span>Deployments</span>
+          </button>
+          <button class="admin-nav-item" type="button" data-admin-nav="system">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            <span>System Status</span>
+          </button>
+
+          <p class="admin-nav-heading admin-nav-heading-spaced">Workspace</p>
+          <a class="admin-nav-item" href="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 6 6m-6-6 6-6"/></svg>
+            <span>Back to Workspace</span>
+          </a>
+          <button class="admin-nav-item" id="admin-logout-btn" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+            <span>Sign out</span>
+          </button>
+        </nav>
+
+        <div class="admin-sidebar-footer">
+          <div class="admin-db-indicator">
+            <span class="status-dot" id="sidebar-db-dot" aria-hidden="true"></span>
+            <div>
+              <span>PostgreSQL</span>
+              <strong id="sidebar-db-label">Checking...</strong>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="admin-sidebar-overlay" id="admin-sidebar-overlay" hidden></div>
+
+      <div class="admin-workspace">
+        <header class="admin-topbar">
+          <div class="admin-topbar-left">
+            <button class="admin-menu-btn" id="admin-menu-btn" type="button" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div class="admin-breadcrumb">
+              <span>Admin</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              <strong id="admin-breadcrumb-current">Overview</strong>
+            </div>
+          </div>
+
+          <div class="admin-topbar-right">
+            <button class="btn btn-secondary btn-sm" id="admin-refresh-btn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+              <span>Refresh</span>
+            </button>
+            <div class="admin-operator">
+              <span class="admin-operator-avatar" id="admin-operator-avatar" aria-hidden="true">AD</span>
+              <div class="admin-operator-meta">
+                <strong id="admin-operator-name">Administrator</strong>
+                <span id="admin-operator-email">admin@minihost</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main class="admin-main">
+          <!-- Section: Overview -->
+          <section class="admin-view is-active" id="view-overview" data-admin-view="overview">
+            <div class="page-header">
+              <div>
+                <p class="section-kicker">Platform Telemetry</p>
+                <h1>Overview</h1>
+                <p class="section-subtitle">Real-time platform counts, recent activity, and backend infrastructure status from PostgreSQL.</p>
+              </div>
+            </div>
+
+            <div class="admin-alert is-error" id="overview-error" role="alert" hidden></div>
+
+            <div class="kpi-grid" id="overview-kpi-grid">
+              <article class="kpi-card">
+                <span class="kpi-label">Registered Users</span>
+                <strong class="kpi-value tabular" id="kpi-total-users">--</strong>
+                <span class="kpi-meta tabular" id="kpi-users-meta">Loading...</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">Total Projects</span>
+                <strong class="kpi-value tabular" id="kpi-total-projects">--</strong>
+                <span class="kpi-meta tabular" id="kpi-projects-meta">Loading...</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">Total Deployments</span>
+                <strong class="kpi-value tabular" id="kpi-total-deployments">--</strong>
+                <span class="kpi-meta tabular" id="kpi-deployments-meta">Loading...</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">Failed Deployments</span>
+                <strong class="kpi-value tabular" id="kpi-failed-deployments">--</strong>
+                <span class="kpi-meta tabular" id="kpi-failed-meta">Loading...</span>
+              </article>
+            </div>
+
+            <div class="health-grid">
+              <article class="panel health-panel">
+                <div class="panel-header">
+                  <div>
+                    <span class="panel-kicker">Application Tier</span>
+                    <h2>Backend API Health</h2>
+                  </div>
+                  <span class="status-indicator" id="overview-api-indicator">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span id="overview-api-status">Checking</span>
+                  </span>
+                </div>
+                <p class="health-detail" id="overview-api-detail">Verifying Express API availability...</p>
+              </article>
+
+              <article class="panel health-panel">
+                <div class="panel-header">
+                  <div>
+                    <span class="panel-kicker">Data Tier</span>
+                    <h2>PostgreSQL Connection</h2>
+                  </div>
+                  <span class="status-indicator" id="overview-db-indicator">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span id="overview-db-status">Checking</span>
+                  </span>
+                </div>
+                <p class="health-detail tabular" id="overview-db-detail">Measuring database query latency...</p>
+              </article>
+            </div>
+
+            <div class="overview-tables-grid">
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <span class="panel-kicker">Accounts</span>
+                    <h2>Recent Users</h2>
+                  </div>
+                  <button class="btn-link" type="button" data-admin-nav="users">Manage users &rarr;</button>
+                </div>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody id="overview-recent-users">
+                      <tr><td colspan="4" class="table-empty">Loading recent users...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-header">
+                  <div>
+                    <span class="panel-kicker">Sites</span>
+                    <h2>Recent Projects</h2>
+                  </div>
+                  <button class="btn-link" type="button" data-admin-nav="projects">Manage projects &rarr;</button>
+                </div>
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Project</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                      </tr>
+                    </thead>
+                    <tbody id="overview-recent-projects">
+                      <tr><td colspan="4" class="table-empty">Loading recent projects...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div>
+                  <span class="panel-kicker">Releases</span>
+                  <h2>Recent Deployment Activity</h2>
+                </div>
+                <button class="btn-link" type="button" data-admin-nav="deployments">View all deployments &rarr;</button>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Owner</th>
+                      <th>Version</th>
+                      <th>Status</th>
+                      <th>Files</th>
+                      <th>Deployed</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overview-recent-deployments">
+                    <tr><td colspan="6" class="table-empty">Loading recent deployments...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <!-- Section: Users -->
+          <section class="admin-view" id="view-users" data-admin-view="users" hidden>
+            <div class="page-header">
+              <div>
+                <p class="section-kicker">Directory</p>
+                <h1>User Management</h1>
+                <p class="section-subtitle">Inspect registered accounts, assign administrator roles, toggle active access, or add users.</p>
+              </div>
+              <button class="btn btn-primary" id="users-create-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Create User</span>
+              </button>
+            </div>
+
+            <div class="panel">
+              <div class="toolbar">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+                  <input id="users-search-input" type="search" placeholder="Search by name or email..." autocomplete="off">
+                </div>
+                <div class="filter-group">
+                  <select id="users-role-filter" aria-label="Filter by role">
+                    <option value="">All roles</option>
+                    <option value="admin">Admin</option>
+                    <option value="user">User</option>
+                  </select>
+                  <select id="users-status-filter" aria-label="Filter by status">
+                    <option value="">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" id="users-reset-btn" type="button">Reset</button>
+                </div>
+              </div>
+
+              <div class="admin-alert is-error" id="users-error" role="alert" hidden></div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Joined</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-table-body">
+                    <tr><td colspan="5" class="table-empty">Loading users...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination-bar" id="users-pagination">
+                <span class="pagination-summary tabular" id="users-pagination-summary">0 users</span>
+                <div class="pagination-controls">
+                  <button class="btn btn-secondary btn-sm" id="users-prev-btn" type="button" disabled>Previous</button>
+                  <span class="pagination-page tabular" id="users-page-label">Page 1</span>
+                  <button class="btn btn-secondary btn-sm" id="users-next-btn" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: Projects -->
+          <section class="admin-view" id="view-projects" data-admin-view="projects" hidden>
+            <div class="page-header">
+              <div>
+                <p class="section-kicker">Hosting Registry</p>
+                <h1>Project Management</h1>
+                <p class="section-subtitle">Manage all user-created websites, change ownership, inspect runtimes, or publish/stop sites.</p>
+              </div>
+              <button class="btn btn-primary" id="projects-create-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Create Project</span>
+              </button>
+            </div>
+
+            <div class="panel">
+              <div class="toolbar">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+                  <input id="projects-search-input" type="search" placeholder="Search project, subdomain, or owner..." autocomplete="off">
+                </div>
+                <div class="filter-group">
+                  <select id="projects-status-filter" aria-label="Filter by project status">
+                    <option value="">All statuses</option>
+                    <option value="Live">Live</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Expired">Expired</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" id="projects-reset-btn" type="button">Reset</button>
+                </div>
+              </div>
+
+              <div class="admin-alert is-error" id="projects-error" role="alert" hidden></div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Owner</th>
+                      <th>Runtime</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th class="col-actions">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="projects-table-body">
+                    <tr><td colspan="6" class="table-empty">Loading projects...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination-bar" id="projects-pagination">
+                <span class="pagination-summary tabular" id="projects-pagination-summary">0 projects</span>
+                <div class="pagination-controls">
+                  <button class="btn btn-secondary btn-sm" id="projects-prev-btn" type="button" disabled>Previous</button>
+                  <span class="pagination-page tabular" id="projects-page-label">Page 1</span>
+                  <button class="btn btn-secondary btn-sm" id="projects-next-btn" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: Deployments -->
+          <section class="admin-view" id="view-deployments" data-admin-view="deployments" hidden>
+            <div class="page-header">
+              <div>
+                <p class="section-kicker">Release Ledger</p>
+                <h1>Deployment Monitoring</h1>
+                <p class="section-subtitle">Inspect deployment history, file counts, bundle sizes, and status across all hosted sites.</p>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="toolbar">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+                  <input id="deployments-search-input" type="search" placeholder="Search by project, subdomain, or owner..." autocomplete="off">
+                </div>
+                <div class="filter-group">
+                  <select id="deployments-status-filter" aria-label="Filter by deployment status">
+                    <option value="">All statuses</option>
+                    <option value="Live">Live</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Failed">Failed</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" id="deployments-reset-btn" type="button">Reset</button>
+                </div>
+              </div>
+
+              <div class="admin-alert is-error" id="deployments-error" role="alert" hidden></div>
+
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Deployment</th>
+                      <th>Project</th>
+                      <th>Owner</th>
+                      <th>Status</th>
+                      <th>Assets</th>
+                      <th>Deployed</th>
+                      <th class="col-actions">Live URL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="deployments-table-body">
+                    <tr><td colspan="7" class="table-empty">Loading deployments...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination-bar" id="deployments-pagination">
+                <span class="pagination-summary tabular" id="deployments-pagination-summary">0 deployments</span>
+                <div class="pagination-controls">
+                  <button class="btn btn-secondary btn-sm" id="deployments-prev-btn" type="button" disabled>Previous</button>
+                  <span class="pagination-page tabular" id="deployments-page-label">Page 1</span>
+                  <button class="btn btn-secondary btn-sm" id="deployments-next-btn" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section: System Status -->
+          <section class="admin-view" id="view-system" data-admin-view="system" hidden>
+            <div class="page-header">
+              <div>
+                <p class="section-kicker">Diagnostics</p>
+                <h1>System Status</h1>
+                <p class="section-subtitle">Live health verification for the Express API server, PostgreSQL connection, and runtime environment.</p>
+              </div>
+              <button class="btn btn-primary" id="system-check-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+                <span>Run Health Check</span>
+              </button>
+            </div>
+
+            <div class="admin-alert is-error" id="system-error" role="alert" hidden></div>
+
+            <div class="kpi-grid">
+              <article class="kpi-card">
+                <span class="kpi-label">API Server</span>
+                <strong class="kpi-value" id="system-api-value">--</strong>
+                <span class="kpi-meta" id="system-api-meta">Waiting for probe...</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">PostgreSQL</span>
+                <strong class="kpi-value tabular" id="system-db-value">--</strong>
+                <span class="kpi-meta tabular" id="system-db-meta">Waiting for probe...</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">Environment</span>
+                <strong class="kpi-value" id="system-env-value">--</strong>
+                <span class="kpi-meta mono" id="system-node-meta">Node --</span>
+              </article>
+              <article class="kpi-card">
+                <span class="kpi-label">Process Uptime</span>
+                <strong class="kpi-value tabular" id="system-uptime-value">--</strong>
+                <span class="kpi-meta tabular" id="system-checked-meta">Last check: --</span>
+              </article>
+            </div>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div>
+                  <span class="panel-kicker">Services</span>
+                  <h2>Component Diagnostics</h2>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Component</th>
+                      <th>Status</th>
+                      <th>Diagnostic Detail</th>
+                      <th>Verified At</th>
+                    </tr>
+                  </thead>
+                  <tbody id="system-services-body">
+                    <tr><td colspan="4" class="table-empty">Running health check...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- User Details Modal -->
+    <dialog class="admin-dialog" id="user-details-dialog" aria-labelledby="user-details-title">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <div>
+            <span class="section-kicker">User Record</span>
+            <h2 id="user-details-title">User Details</h2>
+          </div>
+          <button class="dialog-close" type="button" data-close-dialog="user-details-dialog" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="dialog-body" id="user-details-body">
+          <p class="table-empty">Loading user details...</p>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" type="button" data-close-dialog="user-details-dialog">Close</button>
+          <button class="btn btn-primary" id="user-details-edit-btn" type="button" hidden>Edit User</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Create / Edit User Modal -->
+    <dialog class="admin-dialog" id="user-form-dialog" aria-labelledby="user-form-title">
+      <form class="dialog-panel" id="user-form">
+        <div class="dialog-header">
+          <div>
+            <span class="section-kicker">Account Management</span>
+            <h2 id="user-form-title">Create User</h2>
+          </div>
+          <button class="dialog-close" type="button" data-close-dialog="user-form-dialog" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="dialog-body">
+          <div class="admin-alert is-error" id="user-form-error" role="alert" hidden></div>
+
+          <div class="form-field">
+            <label for="user-form-email">Email Address</label>
+            <input id="user-form-email" name="email" type="email" maxlength="160" required autocomplete="off">
+            <p class="field-hint" id="user-form-email-hint">Account links automatically when this user signs in with Google.</p>
+          </div>
+
+          <div class="form-field">
+            <label for="user-form-name">Display Name</label>
+            <input id="user-form-name" name="displayName" type="text" maxlength="80" required autocomplete="off">
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="user-form-role">Role</label>
+              <select id="user-form-role" name="role">
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="user-form-active">Account Status</label>
+              <select id="user-form-active" name="isActive">
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" type="button" data-close-dialog="user-form-dialog">Cancel</button>
+          <button class="btn btn-primary" id="user-form-submit" type="submit">Save User</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Project Details Modal -->
+    <dialog class="admin-dialog admin-dialog-wide" id="project-details-dialog" aria-labelledby="project-details-title">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <div>
+            <span class="section-kicker">Hosting Record</span>
+            <h2 id="project-details-title">Project Details</h2>
+          </div>
+          <button class="dialog-close" type="button" data-close-dialog="project-details-dialog" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="dialog-body" id="project-details-body">
+          <p class="table-empty">Loading project details...</p>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" type="button" data-close-dialog="project-details-dialog">Close</button>
+          <button class="btn btn-primary" id="project-details-edit-btn" type="button" hidden>Edit Project</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Create / Edit Project Modal -->
+    <dialog class="admin-dialog" id="project-form-dialog" aria-labelledby="project-form-title">
+      <form class="dialog-panel" id="project-form">
+        <div class="dialog-header">
+          <div>
+            <span class="section-kicker">Project Configuration</span>
+            <h2 id="project-form-title">Create Project</h2>
+          </div>
+          <button class="dialog-close" type="button" data-close-dialog="project-form-dialog" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="dialog-body">
+          <div class="admin-alert is-error" id="project-form-error" role="alert" hidden></div>
+
+          <div class="form-field">
+            <label for="project-form-name">Project Name</label>
+            <input id="project-form-name" name="name" type="text" minlength="3" maxlength="60" required autocomplete="off">
+          </div>
+
+          <div class="form-field" id="project-form-subdomain-field">
+            <label for="project-form-subdomain">Subdomain</label>
+            <input id="project-form-subdomain" name="subdomain" type="text" minlength="3" maxlength="30"
+              pattern="[a-z0-9]+(-[a-z0-9]+)*" autocomplete="off" autocapitalize="none" placeholder="auto-generated if blank">
+            <p class="field-hint" id="project-form-subdomain-hint">Lowercase letters, numbers, and hyphens only. Cannot be changed after creation.</p>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="project-form-owner">Owner</label>
+              <select id="project-form-owner" name="ownerId" required></select>
+            </div>
+            <div class="form-field">
+              <label for="project-form-status">Status</label>
+              <select id="project-form-status" name="status">
+                <option value="Draft">Draft</option>
+                <option value="Live">Live</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="project-form-description">Description</label>
+            <textarea id="project-form-description" name="description" rows="3" maxlength="500"></textarea>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" type="button" data-close-dialog="project-form-dialog">Cancel</button>
+          <button class="btn btn-primary" id="project-form-submit" type="submit">Save Project</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Delete Confirmation Modal -->
+    <dialog class="admin-dialog" id="confirm-delete-dialog" aria-labelledby="confirm-delete-title">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <div>
+            <span class="section-kicker">Confirm Action</span>
+            <h2 id="confirm-delete-title">Delete Record</h2>
+          </div>
+          <button class="dialog-close" type="button" data-close-dialog="confirm-delete-dialog" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="dialog-body">
+          <div class="admin-alert is-error" id="confirm-delete-error" role="alert" hidden></div>
+          <p class="confirm-copy" id="confirm-delete-message"></p>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn btn-secondary" type="button" data-close-dialog="confirm-delete-dialog">Cancel</button>
+          <button class="btn btn-danger" id="confirm-delete-submit" type="button">Delete</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div class="toast-container" id="admin-toast-container" aria-live="polite"></div>
+
+    <script type="module" src="../js/admin.js"></script>
+  </body>
+</html>

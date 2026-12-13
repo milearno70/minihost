@@ -26,6 +26,7 @@ Bu bələdçi müəllimin verdiyi 6 əsas DevOps meyarı + bonus tapşırıqlar�
 |   | Container 1: minihost-frontend| (Port 80:80)            |
 |   | Nginx + Vite dist-client      |                         |
 |   |  - /          -> statik UI    |                         |
+|   |  - /admin     -> admin UI     |                         |
 |   |  - /api/*     -> proxy        |---+                     |
 |   |  - /sites/*   -> proxy        |---+                     |
 |   +-------------------------------+   |                     |
@@ -104,6 +105,7 @@ SQL_PASSWORD=GUCLU_PAROL
 SQL_DB_NAME=minihost
 SQL_ADMIN_USER=minihost_user
 SQL_ADMIN_PASSWORD=GUCLU_PAROL
+ADMIN_EMAIL=sizin-admin@gmail.com
 ```
 
 Verilənlər bazası cədvəllərini VM2-yə tətbiq edin və konteynerləri işə salın:
@@ -142,3 +144,22 @@ curl http://localhost/api/health
 | **4) Cloudflare & 5) DNS** | Cloudflare **DNS Records** ekranı (`A` və `CNAME` qeydləri + Proxied bulud işarəsi) + SSL/TLS səhifəsi + brauzerdə saytın `https://domen.com` ilə açılması. |
 | **6) Arxitektura** | Bu fayldakı arxitektura sxemi (və ya draw.io/Excalidraw diaqramı) üzərindən trafik axını və portların (443 → 80 → 3000 → 5432) izahı. |
 | **Bonus (Nginx, CI/CD, Backup)** | `infra/nginx/default.conf`, `.github/workflows/ci.yml` (GitHub Actions yaşıl check) və `scripts/backup-postgres.sh`. |
+| **Admin Panel (`/admin`)** | `/admin` ünvanında RBAC (`role = 'admin'`) qorumalı idarəetmə paneli: real PostgreSQL statistikaları, istifadəçi/layihə CRUD, deployment monitorinqi və `GET /api/admin/system` DB sağlamlıq yoxlaması. |
+
+---
+
+## Admin Panel (`/admin`) İstifadəsi və Testi
+
+1. **İlkin Admin təyinatı**:
+   - `.env` faylında `ADMIN_EMAIL=sizin-email@gmail.com` yazın (həmin hesabla Google-dan daxil olanda avtomatik `admin` rolunu alır), **və ya**
+   - Sistemdə hələ heç bir `admin` yoxdursa, `/admin` səhifəsinə daxil olub **Claim Initial Admin Access** düyməsi ilə birdəfəlik ilkin admin hüququnu aktivləşdirin.
+2. **Səhifələr**:
+   - **Overview**: İstifadəçi, layihə, deployment sayları, son əməliyyatlar, Backend API və PostgreSQL statusu.
+   - **Users**: İstifadəçiləri axtarmaq, rol/status üzrə filtrləmək, yaratmaq, redaktə etmək və silmək (öz hesabını silmə/deaktiv etmə qorunur).
+   - **Projects**: Bütün istifadəçilərin layihələrinə baxmaq, sahibini/statusunu dəyişmək, yaratmaq və silmək.
+   - **Deployments**: Bütün deployment tarixçəsi, statusu, fayl sayı və ölçüsü.
+   - **System Status**: `GET /api/admin/system` üzərindən canlı PostgreSQL bağlantısı və sorğu gecikməsi (`latencyMs`).
+3. **Yoxlama**:
+   - Token olmadan `/api/admin/*` sorğuları `401`, adi `user` rolu ilə `403`, `admin` rolu ilə `200` qaytarır.
+   - Nginx üzərindən `https://domen.com/admin` birbaşa `/pages/admin.html` faylını təqdim edir.
+

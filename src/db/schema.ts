@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   uid: text("uid").notNull().unique(),
   email: text("email").notNull(),
   displayName: text("display_name").notNull().default(""),
+  passwordHash: text("password_hash"),
+  role: text("role").notNull().default("user"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });

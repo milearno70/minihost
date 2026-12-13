@@ -3,9 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101828">
+    <meta name="theme-color" content="#49293E">
     <meta name="api-base-url" content="">
     <title>Create account | MiniHost</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="../css/style.css">
     <script type="module" src="../js/auth-forms.js"></script>
   </head>
@@ -28,13 +31,46 @@
         <div class="auth-card-heading">
           <p class="auth-eyebrow">GET STARTED</p>
           <h2 id="auth-title">Create your account</h2>
-          <p>Sign up with your Google account to create your MiniHost workspace.</p>
+          <p>Register with your email and password or sign up with Google.</p>
         </div>
 
         <div class="auth-message" id="form-error" role="alert" aria-live="polite" tabindex="-1" hidden></div>
 
+        <form id="register-form" novalidate>
+          <div class="auth-field">
+            <label for="register-name">Full name</label>
+            <input id="register-name" name="displayName" type="text" autocomplete="name" minlength="2" maxlength="80" placeholder="Your name" required>
+            <p class="auth-field-error" data-field-error="displayName" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="register-email">Email address</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <p class="auth-field-error" data-field-error="email" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="register-password">Password</label>
+            <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
+            <p class="auth-field-error" data-field-error="password" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="register-confirm-password">Confirm password</label>
+            <input id="register-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Re-enter your password" required>
+            <p class="auth-field-error" data-field-error="confirmPassword" hidden></p>
+          </div>
+
+          <button class="auth-submit" id="password-submit-button" type="submit" data-default-label="Create account">
+            <span data-button-label>Create account</span>
+            <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
+          </button>
+        </form>
+
+        <div class="auth-divider" aria-hidden="true"><span>or</span></div>
+
         <button
-          class="auth-submit auth-submit-google"
+          class="auth-submit auth-submit-google auth-submit-secondary"
           id="google-auth-button"
           type="button"
           data-default-label="Sign up with Google"

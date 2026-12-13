@@ -55,6 +55,18 @@ function createApiError(response, payload) {
   );
 }
 
+function normalizeUserPayload(payload, fallback = {}) {
+  return {
+    id: payload?.id ?? null,
+    uid: payload?.uid ?? fallback.uid ?? "",
+    email: payload?.email ?? fallback.email ?? "",
+    displayName: payload?.displayName ?? fallback.displayName ?? "",
+    role: payload?.role ?? "user",
+    isActive: payload?.isActive ?? true,
+    canBootstrapAdmin: Boolean(payload?.canBootstrapAdmin)
+  };
+}
+
 export function getAuthenticatedUser() {
   return authenticatedUser;
 }
@@ -68,20 +80,22 @@ async function sendRequest(path, options = {}, forceRefreshToken = false) {
   } = options;
 
   const headers = new Headers(suppliedHeaders ?? {});
+  if (!headers.has("X-Requested-With")) {
+    headers.set("X-Requested-With", "MiniHost");
+  }
 
   if (authenticated) {
     await auth.authStateReady();
     const currentUser = auth.currentUser;
-    if (!currentUser) {
-      throw new ApiError("Your session has expired. Sign in to continue.", 401);
+    if (currentUser) {
+      const token = await currentUser.getIdToken(forceRefreshToken);
+      headers.set("Authorization", `Bearer ${token}`);
     }
-
-    const token = await currentUser.getIdToken(forceRefreshToken);
-    headers.set("Authorization", `Bearer ${token}`);
   }
 
   return fetch(apiUrl(path), {
     ...fetchOptions,
+    credentials: "include",
     headers
   });
 }
@@ -90,10 +104,6 @@ export async function restoreSession() {
   try {
     await auth.authStateReady();
     const currentUser = auth.currentUser;
-    if (!currentUser) {
-      authenticatedUser = null;
-      return false;
-    }
 
     const response = await sendRequest("/api/auth/me", {
       method: "GET",
@@ -105,12 +115,11 @@ export async function restoreSession() {
     }
 
     const payload = await readJson(response);
-    authenticatedUser = {
-      id: payload?.id ?? null,
-      uid: payload?.uid ?? currentUser.uid,
-      email: payload?.email ?? currentUser.email ?? "",
-      displayName: payload?.displayName ?? currentUser.displayName ?? ""
-    };
+    authenticatedUser = normalizeUserPayload(payload, {
+      uid: currentUser?.uid ?? "",
+      email: currentUser?.email ?? "",
+      displayName: currentUser?.displayName ?? ""
+    });
     return true;
   } catch {
     authenticatedUser = null;
@@ -131,16 +140,19 @@ export async function apiRequest(path, options = {}) {
     return response;
   }
 
-  try {
-    response = await sendRequest(path, options, true);
-  } catch (error) {
-    authenticatedUser = null;
-    redirectToLogin("session");
-    throw error;
-  }
+  // Only refresh if using a Firebase session; cookie-only sessions go straight to login
+  if (auth.currentUser) {
+    try {
+      response = await sendRequest(path, options, true);
+    } catch (error) {
+      authenticatedUser = null;
+      redirectToLogin("session");
+      throw error;
+    }
 
-  if (response.status === 403) {
-    throw createApiError(response, await readJson(response));
+    if (response.status === 403) {
+      throw createApiError(response, await readJson(response));
+    }
   }
 
   if (response.status === 401) {
@@ -150,6 +162,46 @@ export async function apiRequest(path, options = {}) {
   }
 
   return response;
+}
+
+export async function loginWithPassword(email, password) {
+  const response = await sendRequest("/api/auth/login", {
+    method: "POST",
+    authenticated: false,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ email, password })
+  });
+
+  const payload = await readJson(response);
+  if (!response.ok) {
+    throw createApiError(response, payload);
+  }
+
+  authenticatedUser = normalizeUserPayload(payload);
+  return authenticatedUser;
+}
+
+export async function registerWithPassword({ displayName, email, password }) {
+  const response = await sendRequest("/api/auth/register", {
+    method: "POST",
+    authenticated: false,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ displayName, email, password })
+  });
+
+  const payload = await readJson(response);
+  if (!response.ok) {
+    throw createApiError(response, payload);
+  }
+
+  authenticatedUser = normalizeUserPayload(payload);
+  return authenticatedUser;
 }
 
 export async function loginWithGoogle() {
@@ -163,18 +215,21 @@ export async function loginWithGoogle() {
     throw createApiError(response, payload);
   }
 
-  authenticatedUser = {
-    id: payload?.id ?? null,
-    uid: payload?.uid ?? credential.user.uid,
-    email: payload?.email ?? credential.user.email ?? "",
-    displayName: payload?.displayName ?? credential.user.displayName ?? ""
-  };
+  authenticatedUser = normalizeUserPayload(payload, {
+    uid: credential.user.uid,
+    email: credential.user.email ?? "",
+    displayName: credential.user.displayName ?? ""
+  });
   return authenticatedUser;
 }
 
 export async function logout() {
   try {
-    await logOut();
+    await sendRequest("/api/auth/logout", {
+      method: "POST",
+      authenticated: false
+    }).catch(() => {});
+    await logOut().catch(() => {});
   } finally {
     authenticatedUser = null;
   }

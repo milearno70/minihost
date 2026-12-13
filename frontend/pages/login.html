@@ -3,9 +3,12 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101828">
+    <meta name="theme-color" content="#49293E">
     <meta name="api-base-url" content="">
     <title>Sign in | MiniHost</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="../css/style.css">
     <script type="module" src="../js/auth-forms.js"></script>
   </head>
@@ -28,13 +31,34 @@
         <div class="auth-card-heading">
           <p class="auth-eyebrow">WELCOME BACK</p>
           <h2 id="auth-title">Sign in to MiniHost</h2>
-          <p>Use your Google account to upload projects and share live temporary sites.</p>
+          <p>Sign in with your email and password or continue with Google.</p>
         </div>
 
         <div class="auth-message" id="form-error" role="alert" aria-live="polite" tabindex="-1" hidden></div>
 
+        <form id="login-form" novalidate>
+          <div class="auth-field">
+            <label for="login-email">Email address</label>
+            <input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <p class="auth-field-error" data-field-error="email" hidden></p>
+          </div>
+
+          <div class="auth-field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+            <p class="auth-field-error" data-field-error="password" hidden></p>
+          </div>
+
+          <button class="auth-submit" id="password-submit-button" type="submit" data-default-label="Sign in">
+            <span data-button-label>Sign in</span>
+            <span class="auth-spinner" data-button-spinner aria-hidden="true" hidden></span>
+          </button>
+        </form>
+
+        <div class="auth-divider" aria-hidden="true"><span>or</span></div>
+
         <button
-          class="auth-submit auth-submit-google"
+          class="auth-submit auth-submit-google auth-submit-secondary"
           id="google-auth-button"
           type="button"
           data-default-label="Continue with Google"

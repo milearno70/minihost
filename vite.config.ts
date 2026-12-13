@@ -18,6 +18,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, "frontend/pages/index.html"),
+        admin: path.resolve(__dirname, "frontend/pages/admin.html"),
         login: path.resolve(__dirname, "frontend/pages/login.html"),
         register: path.resolve(__dirname, "frontend/pages/register.html")
       }

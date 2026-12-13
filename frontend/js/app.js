@@ -17,6 +17,8 @@ const elements = {
   menuToggle: document.getElementById("menu-toggle"),
   sidebarClose: document.getElementById("sidebar-close"),
   logoutButton: document.getElementById("logout-button"),
+  adminNavLabel: document.getElementById("admin-nav-label"),
+  adminNavLink: document.getElementById("admin-nav-link"),
   accountAvatar: document.getElementById("account-avatar"),
   accountName: document.getElementById("account-name"),
   accountEmail: document.getElementById("account-email"),
@@ -319,6 +321,14 @@ function updateAccountDetails() {
     .slice(0, 2)
     .map(part => part[0].toUpperCase())
     .join("");
+
+  const isAdmin = user.role === "admin";
+  if (elements.adminNavLabel) {
+    elements.adminNavLabel.hidden = !isAdmin;
+  }
+  if (elements.adminNavLink) {
+    elements.adminNavLink.hidden = !isAdmin;
+  }
 }
 
 async function initializeDashboard() {
