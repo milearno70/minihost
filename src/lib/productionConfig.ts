@@ -10,7 +10,7 @@ export function isRfc1918Ipv4(value: string): boolean {
 }
 
 export function validateProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
-  const required = ["SQL_HOST", "SQL_USER", "SQL_PASSWORD", "SQL_DB_NAME", "JWT_SECRET"];
+  const required = ["SQL_HOST", "SQL_USER", "SQL_PASSWORD", "SQL_DB_NAME", "JWT_SECRET", "ADMIN_EMAIL"];
   const missing = required.filter((name) => !env[name]?.trim());
   if (missing.length) {
     throw new Error(`Missing required production environment variables: ${missing.join(", ")}`);
@@ -23,5 +23,9 @@ export function validateProductionConfig(env: NodeJS.ProcessEnv = process.env): 
 
   if (Buffer.byteLength(env.JWT_SECRET!.trim(), "utf8") < 32) {
     throw new Error("JWT_SECRET must contain at least 32 UTF-8 bytes in production.");
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.ADMIN_EMAIL!.trim())) {
+    throw new Error("ADMIN_EMAIL must be a valid email address in production.");
   }
 }

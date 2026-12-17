@@ -7,7 +7,8 @@ const validEnvironment: NodeJS.ProcessEnv = {
   SQL_USER: "minihost_app",
   SQL_PASSWORD: "test-password",
   SQL_DB_NAME: "minihost",
-  JWT_SECRET: "a-production-test-secret-with-32-bytes"
+  JWT_SECRET: "a-production-test-secret-with-32-bytes",
+  ADMIN_EMAIL: "admin@example.test"
 };
 
 test("production SQL host accepts only RFC1918 IPv4 addresses", () => {
@@ -20,7 +21,7 @@ test("production SQL host accepts only RFC1918 IPv4 addresses", () => {
   }
 });
 
-test("production configuration requires a private database host and strong JWT secret", () => {
+test("production configuration requires private DB, strong JWT and a seeded-admin identity", () => {
   assert.doesNotThrow(() => validateProductionConfig(validEnvironment));
   assert.throws(
     () => validateProductionConfig({ ...validEnvironment, SQL_HOST: "8.8.8.8" }),
@@ -33,5 +34,13 @@ test("production configuration requires a private database host and strong JWT s
   assert.throws(
     () => validateProductionConfig({ ...validEnvironment, SQL_PASSWORD: " " }),
     /Missing required/
+  );
+  assert.throws(
+    () => validateProductionConfig({ ...validEnvironment, ADMIN_EMAIL: "" }),
+    /Missing required/
+  );
+  assert.throws(
+    () => validateProductionConfig({ ...validEnvironment, ADMIN_EMAIL: "not-an-email" }),
+    /valid email address/
   );
 });
