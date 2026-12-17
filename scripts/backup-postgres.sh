@@ -1,15 +1,48 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+umask 077
 
-# Automated PostgreSQL backup script for VM2 (run via cron, e.g. daily at 02:00)
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/minihost}"
 DB_NAME="${SQL_DB_NAME:-minihost}"
-RETENTION_DAYS="${RETENTION_DAYS:-7}"
-TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
-OUT_FILE="${BACKUP_DIR}/${DB_NAME}_${TIMESTAMP}.sql.gz"
+RETENTION_DAYS="${RETENTION_DAYS:-14}"
+TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+FINAL_FILE="${BACKUP_DIR}/${DB_NAME}_${TIMESTAMP}.dump.gz"
+TEMP_DUMP="$(mktemp)"
+TEMP_GZIP="$(mktemp)"
 
-mkdir -p "${BACKUP_DIR}"
-sudo -u postgres pg_dump "${DB_NAME}" | gzip > "${OUT_FILE}"
-find "${BACKUP_DIR}" -type f -name "*.sql.gz" -mtime +"${RETENTION_DAYS}" -delete
+cleanup() {
+  rm -f "$TEMP_DUMP" "$TEMP_GZIP"
+}
+trap cleanup EXIT
 
-echo "Backup completed: ${OUT_FILE}"
+if [[ ! "$RETENTION_DAYS" =~ ^[0-9]+$ ]]; then
+  echo "RETENTION_DAYS must be a non-negative integer." >&2
+  exit 2
+fi
+
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+
+# Run as a PostgreSQL role with read access to the target database.
+# Prefer peer auth for the postgres OS account, or supply PGPASSFILE
+# from a root-owned file with mode 0600. Never put passwords on argv.
+pg_dump --no-password --format=custom --dbname="$DB_NAME" --file="$TEMP_DUMP"
+pg_restore --list "$TEMP_DUMP" >/dev/null
+gzip -c "$TEMP_DUMP" > "$TEMP_GZIP"
+gzip -t "$TEMP_GZIP"
+
+# Publish atomically only after dump and integrity checks succeed.
+install -m 600 "$TEMP_GZIP" "$FINAL_FILE"
+test -s "$FINAL_FILE"
+
+echo "Verified backup created: $FINAL_FILE"
+
+# Retention runs only after a new valid backup has been published.
+# Never delete the newest backup; preserve at least one valid archive.
+mapfile -t backups < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}_*.dump.gz" -printf '%T@ %p\\n' | sort -nr | awk '{print $2}')
+for ((i=1; i<${#backups[@]}; i++)); do
+  file="${backups[$i]}"
+  if find "$file" -maxdepth 0 -mtime "+$RETENTION_DAYS" -print -quit | grep -q .; then
+    rm -f -- "$file"
+  fi
+done
