@@ -59,14 +59,25 @@ run-db-seed.sh prompts for the initial admin password without echoing it; it pas
 
 ## Firebase Admin credentials
 Firebase client configuration in the frontend is public configuration; Firebase Admin credentials are private. Prefer attaching a VM service identity with the minimum Firebase Authentication permissions so Application Default Credentials work without a key file.
-If a service-account JSON file is unavoidable, store it outside the repository (for example /etc/minihost/firebase-admin.json). The backend runs as UID 1000, so make the file readable only by that container identity: sudo chown 1000:1000 /etc/minihost/firebase-admin.json && sudo chmod 0600 /etc/minihost/firebase-admin.json. In .env set COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml and FIREBASE_ADMIN_CREDENTIALS_FILE=/etc/minihost/firebase-admin.json. The override mounts the file read-only at /run/secrets/firebase-admin.json and sets GOOGLE_APPLICATION_CREDENTIALS inside the backend. Never copy the key into frontend assets, Docker build context, or Git.
+If a service-account JSON file is unavoidable, store it outside the repository (for example /etc/minihost/firebase-admin.json). The backend runs as UID 1000, so make the file readable only by that container identity: sudo chown 1000:1000 /etc/minihost/firebase-admin.json && sudo chmod 0600 /etc/minihost/firebase-admin.json. In .env set COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml and FIREBASE_ADMIN_CREDENTIALS_FILE=/etc/minihost/firebase-admin.json. The override mounts the file read-only at /run/secrets/firebase-admin.json and sets GOOGLE_APPLICATION_CREDENTIALS inside the backend. If you also enable TLS, include docker-compose.tls.yml in COMPOSE_FILE as well. Never copy the key into frontend assets, Docker build context, or Git.
 
 ## Cloudflare and HTTPS
-Create an A record for the actual application hostname targeting VM1_PUBLIC_IP. Proxy it after origin reachability is confirmed. Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions.
+Create this Cloudflare DNS record using real values:
+- Type: A
+- Name: <APP_HOSTNAME> (use @ for the zone apex or the chosen subdomain label)
+- IPv4 target: VM1_PUBLIC_IP
+- Proxy status: Proxied (orange cloud)
+- TTL: Auto
+
+Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions.
 Replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, then activate the TLS profile. Set the origin certificate and key owner to Nginx UID 101 with mode 0600 so the non-root frontend container can read them. The maintenance page is available at /maintenance:
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
-docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+# TLS only:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
+# TLS plus Firebase Admin key:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml:docker-compose.firebase.yml
+docker compose config --quiet
+docker compose up -d --build
 curl -I https://<APP_DOMAIN>
 ```
 The TLS profile redirects HTTP to HTTPS and terminates origin TLS in Nginx. Do not enable Cloudflare Full (strict) before the certificate is installed and tested. After Cloudflare proxying is enabled and tested, run sudo bash infra/ufw/restrict-origin-to-cloudflare.sh on VM1. It downloads and validates Cloudflare's current IPv4/IPv6 ranges, removes broad HTTP/HTTPS ingress rules, and permits ports 80/443 only from Cloudflare. Keep trusted SSH access. VM2 port 5432 remains private and is allowed only from VM1.
