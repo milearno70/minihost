@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,9 +29,24 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Shell syntax checks
+        run: bash -n scripts/*.sh infra/postgres/*.sh
       - name: Frontend production build
         run: npm run build
       - name: Backend Docker build
         run: docker build -f Dockerfile.backend -t minihost-backend:ci .
       - name: Frontend Docker build
         run: docker build -f Dockerfile.frontend -t minihost-frontend:ci .
+      - name: Compose configuration checks
+        run: |
+          touch .env
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
+      - name: TLS Nginx configuration check
+        run: |
+          mkdir -p /tmp/minihost-certs
+          openssl req -x509 -nodes -newkey rsa:2048 -keyout /tmp/minihost-certs/origin-key.pem -out /tmp/minihost-certs/origin.pem -subj "/CN=localhost" -days 1
+          docker run --rm --user 0 \
+            -v "$PWD/infra/nginx/default-ssl.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "/tmp/minihost-certs:/etc/nginx/certs:ro" \
+            --entrypoint nginx minihost-frontend:ci -t
