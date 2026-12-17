@@ -100,9 +100,16 @@ jobs:
           sudo apt-get install -y postgresql-client
           export PGHOST=127.0.0.1 PGPORT=5432
           export PGUSER=minihost_migrator PGPASSWORD=ci-migrator-password
-          BACKUP_DIR=/tmp/minihost-backups SQL_DB_NAME=minihost RETENTION_DAYS=14 bash scripts/backup-postgres.sh
+          mkdir -p /tmp/minihost-backups
+          STALE_BACKUP=/tmp/minihost-backups/minihost_20000101T000000000Z.dump.gz
+          printf 'stale backup fixture' > "$STALE_BACKUP"
+          touch -d '3 days ago' "$STALE_BACKUP"
+          BACKUP_DIR=/tmp/minihost-backups SQL_DB_NAME=minihost RETENTION_DAYS=1 bash scripts/backup-postgres.sh
+          test ! -e "$STALE_BACKUP"
+          test "$(stat -c '%a' /tmp/minihost-backups)" = "700"
           BACKUP_FILE="$(find /tmp/minihost-backups -type f -name '*.dump.gz' -print -quit)"
           test -n "$BACKUP_FILE"
+          test "$(stat -c '%a' "$BACKUP_FILE")" = "600"
           PGUSER=postgres PGPASSWORD=ci-postgres-password createdb -O minihost_migrator minihost_restore_test
           PGUSER=postgres PGPASSWORD=ci-postgres-password SQL_USER=minihost_app SQL_ADMIN_USER=minihost_migrator bash scripts/restore-postgres.sh "$BACKUP_FILE" minihost_restore_test
           PGUSER=minihost_app PGPASSWORD=ci-app-password psql -d minihost_restore_test -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM users"
