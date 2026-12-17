@@ -18,3 +18,5 @@ backups
 uploads
 sites
 coverage
+
+.previous-good-commit

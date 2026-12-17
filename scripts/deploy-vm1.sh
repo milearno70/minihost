@@ -39,6 +39,7 @@ for attempt in $(seq 1 30); do
     # Save the previously running commit only after the new release is healthy.
     printf '%s\n' "$PREVIOUS_COMMIT" > "$STATE_FILE"
     chmod 600 "$STATE_FILE"
+    git update-ref refs/minihost/previous-good "$PREVIOUS_COMMIT"
     docker compose ps
     echo "Deployment healthy: $DEPLOYED_COMMIT"
     exit 0
