@@ -62,7 +62,7 @@ The repository already contained authentication, user/admin routing, project and
 
 ## Verification scope
 
-The CI workflow runs Node.js 24 and PostgreSQL 17. It validates TypeScript, JavaScript ESLint, unit/integration tests including concurrent file-count and byte-quota enforcement, production environment validation, RFC1918 IPv4 input, rate limits, authentication/session/CSRF/profile flows, project ownership, real static-site deploy/unpublish, database migrations, least-privilege runtime access, repeatable seed, backup/restore, shell syntax, Vite build, backend/frontend Docker builds, Compose profiles, backend readiness and Nginx configuration/runtime smoke tests.
+The CI workflow runs Node.js 24 and PostgreSQL 17. It validates TypeScript, JavaScript ESLint, npm high-severity dependency audit, unit/integration tests including concurrent file-count and byte-quota enforcement, production environment validation, RFC1918 IPv4 input, rate limits, authentication/session/CSRF/profile flows, project ownership, XSS-safe C# preview rendering, real static-site deploy/unpublish, database migrations, least-privilege runtime access, repeatable seed, backup/restore, shell syntax, Vite build, backend/frontend Docker builds, Compose profiles, backend readiness and Nginx configuration/runtime smoke tests.
 
 Always match a successful CI run to its exact head commit SHA. A run does not verify later commits.
 
