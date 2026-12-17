@@ -32,12 +32,27 @@ PG_VERSION="$(pg_lsclusters --no-header | awk 'NR==1 {print $1}')"
 CONF="/etc/postgresql/$PG_VERSION/main/postgresql.conf"
 HBA="/etc/postgresql/$PG_VERSION/main/pg_hba.conf"
 sed -i "s/^#*listen_addresses.*/listen_addresses = '$VM2_PRIVATE_IP'/" "$CONF"
-cat >> "$HBA" <<EOF
 
-# MiniHost VM1 only
+# Keep Unix-socket and loopback rules only. Remove any inherited broad
+# remote host rules before installing the VM1-specific allow-list.
+HBA_TMP="$(mktemp)"
+awk '
+  /^[[:space:]]*#/ || NF == 0 { print; next }
+  $1 == "host" || $1 == "hostssl" || $1 == "hostnossl" {
+    if ($4 == "127.0.0.1/32" || $4 == "::1/128") print
+    next
+  }
+  { print }
+' "$HBA" > "$HBA_TMP"
+cat >> "$HBA_TMP" <<EOF
+
+# MiniHost VM1 only; all other remote clients have no matching allow rule.
 host    $DB_NAME    $APP_USER       $VM1_PRIVATE_IP/32    scram-sha-256
 host    $DB_NAME    $MIGRATOR_USER  $VM1_PRIVATE_IP/32    scram-sha-256
 EOF
+install -o postgres -g postgres -m 640 "$HBA_TMP" "$HBA"
+rm -f "$HBA_TMP"
+
 sudo -u postgres psql --set=ON_ERROR_STOP=1 <<SQL
 DO \$\$
 BEGIN
@@ -77,4 +92,5 @@ ufw --force enable
 systemctl restart postgresql
 systemctl enable postgresql
 echo "PostgreSQL configured with separate runtime and migration roles."
+echo "Remote pg_hba.conf access is restricted to VM1; local socket/loopback access remains."
 echo "Confirm SSH port policy if SSH is not on port 22."

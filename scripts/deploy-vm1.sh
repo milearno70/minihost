@@ -3,14 +3,15 @@ set -Eeuo pipefail
 cd "${APP_DIR:-/opt/minihost}"
 BRANCH="${DEPLOY_BRANCH:-feature/minihost-completion}"
 COMMIT="${DEPLOY_COMMIT:-}"
+STATE_FILE="${DEPLOY_STATE_FILE:-.previous-good-commit}"
 
 git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Refusing deployment: working tree contains local changes." >&2
   exit 1
 fi
 
+PREVIOUS_COMMIT="$(git rev-parse HEAD)"
 if [[ -n "$COMMIT" ]]; then
   git cat-file -e "$COMMIT^{commit}"
   if ! git merge-base --is-ancestor "$COMMIT" "origin/$BRANCH"; then
@@ -27,6 +28,7 @@ else
   git merge --ff-only "origin/$BRANCH"
 fi
 
+DEPLOYED_COMMIT="$(git rev-parse HEAD)"
 docker compose config --quiet
 docker compose build --pull backend frontend
 ./scripts/run-db-migrations.sh
@@ -34,7 +36,11 @@ docker compose up -d --remove-orphans
 
 for attempt in $(seq 1 30); do
   if curl --fail --silent http://127.0.0.1/api/health/ready >/dev/null; then
+    # Save the previously running commit only after the new release is healthy.
+    printf '%s\n' "$PREVIOUS_COMMIT" > "$STATE_FILE"
+    chmod 600 "$STATE_FILE"
     docker compose ps
+    echo "Deployment healthy: $DEPLOYED_COMMIT"
     exit 0
   fi
   sleep 5

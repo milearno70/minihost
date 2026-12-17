@@ -27,3 +27,6 @@ coverage/
 # Tooling
 .DS_Store
 Thumbs.db
+
+# Local deployment state (VM1 only)
+.previous-good-commit
