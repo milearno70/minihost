@@ -9,6 +9,7 @@ import { users } from "../src/db/schema.ts";
 import { authRouter } from "../src/routes/authRoutes.ts";
 import { adminRouter } from "../src/routes/adminRoutes.ts";
 import { createProjectRouter } from "../src/routes/projectRoutes.ts";
+import { sitesRouter } from "../src/routes/sitesRoutes.ts";
 
 after(async () => {
   await pool.end();
@@ -27,6 +28,7 @@ test("local authentication, profile updates and admin escalation protection", as
   app.use("/api/auth", authRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/projects", createProjectRouter());
+  app.use("/sites", sitesRouter);
 
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -94,6 +96,36 @@ test("local authentication, profile updates and admin escalation protection", as
     assert.equal(ownerList.status, 200);
     assert.equal((await ownerList.json()).length, 1);
 
+    const starterFiles = await fetch(`${baseUrl}/api/projects/${createdProject.id}/files/starter`, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ template: "static" })
+    });
+    assert.equal(starterFiles.status, 200);
+    assert.ok((await starterFiles.json()).files.length > 0);
+
+    const deployment = await fetch(`${baseUrl}/api/projects/${createdProject.id}/deploy`, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ duration: "7d" })
+    });
+    assert.equal(deployment.status, 201);
+    const deploymentPayload = await deployment.json();
+    assert.equal(deploymentPayload.deployment.status, "Live");
+    assert.equal(deploymentPayload.website.status, "Live");
+
+    const hostedPage = await fetch(`${baseUrl}/sites/${createdProject.subdomain}/`);
+    assert.equal(hostedPage.status, 200);
+    assert.match(await hostedPage.text(), /Integration Website/);
+
     const otherUserList = await fetch(`${baseUrl}/api/projects`, { headers: { Cookie: secondCookie } });
     assert.equal(otherUserList.status, 200);
     assert.equal((await otherUserList.json()).length, 0);
@@ -102,6 +134,17 @@ test("local authentication, profile updates and admin escalation protection", as
       headers: { Cookie: secondCookie }
     });
     assert.equal(otherUserRead.status, 404);
+
+    const otherUserDeploy = await fetch(`${baseUrl}/api/projects/${createdProject.id}/deploy`, {
+      method: "POST",
+      headers: {
+        Cookie: secondCookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ duration: "7d" })
+    });
+    assert.equal(otherUserDeploy.status, 404);
 
     const otherUserUpdate = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
       method: "PUT",
@@ -130,6 +173,14 @@ test("local authentication, profile updates and admin escalation protection", as
       headers: { Cookie: secondCookie, "X-Requested-With": "MiniHost" }
     });
     assert.equal(otherUserDelete.status, 404);
+
+    const unpublish = await fetch(`${baseUrl}/api/projects/${createdProject.id}/unpublish`, {
+      method: "POST",
+      headers: { Cookie: cookie, "X-Requested-With": "MiniHost" }
+    });
+    assert.equal(unpublish.status, 200);
+    const unavailablePage = await fetch(`${baseUrl}/sites/${createdProject.subdomain}/`);
+    assert.equal(unavailablePage.status, 404);
 
     const ownerDelete = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
       method: "DELETE",

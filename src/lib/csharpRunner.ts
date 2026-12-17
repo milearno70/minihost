@@ -560,32 +560,27 @@ function buildInteractiveWinFormsHtml(parsed: CSharpParseResult): string {
   const catTable = parsed.sqlTables.find((t) => /categor/i.test(t.name));
   const prodTable = parsed.sqlTables.find((t) => /product/i.test(t.name));
 
-  const categories: string[] =
-    catTable && catTable.rows.length > 0
-      ? catTable.rows.map((r) => (r.length > 1 ? r[1] : r[0])).filter(Boolean)
-      : ["Elektronika", "Geyim", "Kitab"];
+  const categories: string[] = catTable && catTable.rows.length > 0
+    ? catTable.rows.map((r) => (r.length > 1 ? r[1] : r[0])).filter(Boolean)
+    : [];
 
-  const initialRows =
-    prodTable && prodTable.rows.length > 0
-      ? prodTable.rows.map((row, idx) => {
-          // Handle (Name, Price, Stock, CategoryId) or (Id, Name, Price, Stock, CategoryId)
-          const hasExplicitId = row.length >= 5 && /^\d+$/.test(row[0]);
-          const name = hasExplicitId ? row[1] : row[0] ?? `Məhsul ${idx + 1}`;
-          const price = Number(hasExplicitId ? row[2] : row[1]) || 10;
-          const stock = Number(hasExplicitId ? row[3] : row[2]) || 0;
-          const catRaw = hasExplicitId ? row[4] : row[3];
-          const catIdx = Number(catRaw);
-          const category =
-            Number.isInteger(catIdx) && catIdx >= 1 && catIdx <= categories.length
-              ? categories[catIdx - 1]
-              : catRaw || categories[0] || "Ümumi";
-          return { id: idx + 1, name, price, stock, category };
-        })
-      : [
-          { id: 1, name: "Noutbuk", price: 1450, stock: 8, category: categories[0] || "Elektronika" },
-          { id: 2, name: "Klaviatura", price: 85, stock: 15, category: categories[0] || "Elektronika" },
-          { id: 3, name: "Köynək", price: 45, stock: 20, category: categories[1] || "Geyim" }
-        ];
+  // Only display data present in uploaded SQL seed files; never fabricate sample records.
+  const initialRows = prodTable && prodTable.rows.length > 0
+    ? prodTable.rows.map((row, idx) => {
+        // Handle (Name, Price, Stock, CategoryId) or (Id, Name, Price, Stock, CategoryId)
+        const hasExplicitId = row.length >= 5 && /^\d+$/.test(row[0]);
+        const name = hasExplicitId ? row[1] : row[0] ?? `Product ${idx + 1}`;
+        const price = Number(hasExplicitId ? row[2] : row[1]) || 0;
+        const stock = Number(hasExplicitId ? row[3] : row[2]) || 0;
+        const catRaw = hasExplicitId ? row[4] : row[3];
+        const catIdx = Number(catRaw);
+        const category =
+          Number.isInteger(catIdx) && catIdx >= 1 && catIdx <= categories.length
+            ? categories[catIdx - 1]
+            : catRaw || categories[0] || "Uncategorized";
+        return { id: idx + 1, name, price, stock, category };
+      })
+    : [];
 
   const textInputs = wf.controls.filter((c) => c.type === "TextBox");
   const addLabel = wf.buttons.find((b) => /əlavə|add/i.test(b)) || wf.buttons[0] || "Əlavə et";
@@ -597,8 +592,8 @@ function buildInteractiveWinFormsHtml(parsed: CSharpParseResult): string {
   return `<section class="card">
     <div class="section-head">
       <div>
-        <h2>Interactive Windows Forms Preview</h2>
-        <p class="muted">Generated from your Form controls${prodTable ? " and SQL seed data" : ""} so teachers can test CRUD &amp; validation directly in the browser.</p>
+        <h2>Windows Forms UI Preview</h2>
+        <p class="muted">Static source-analysis preview only. It does not execute C# or connect to a live database; any edits below remain local to this browser preview.</p>
       </div>
       <span class="badge">${escapeHtml(wf.formTitle)}</span>
     </div>
@@ -1011,7 +1006,7 @@ export function renderCSharpPreviewHtml(
             if (!vals) return;
             rows.push({ id: nextId++, name: vals.name, price: vals.price, stock: vals.stock, category: vals.category });
             renderGrid();
-            showMsg("Added successfully.", false);
+            showMsg("Added to this local preview only.", false);
           });
 
           document.getElementById("wf-update").addEventListener("click", function () {
@@ -1025,7 +1020,7 @@ export function renderCSharpPreviewHtml(
               return r.id === selectedId ? Object.assign({}, r, vals) : r;
             });
             renderGrid();
-            showMsg("Updated successfully.", false);
+            showMsg("Updated in this local preview only.", false);
           });
 
           document.getElementById("wf-delete").addEventListener("click", function () {
@@ -1036,7 +1031,7 @@ export function renderCSharpPreviewHtml(
             rows = rows.filter(function (r) { return r.id !== selectedId; });
             selectedId = null;
             renderGrid();
-            showMsg("Deleted successfully.", false);
+            showMsg("Removed from this local preview only.", false);
           });
 
           renderGrid();
