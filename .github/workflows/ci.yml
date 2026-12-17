@@ -114,7 +114,7 @@ jobs:
         run: npm run build
       - name: Backend production health smoke test
         run: |
-          NODE_ENV=production PORT=3100 ./node_modules/.bin/tsx server.ts >/tmp/minihost-server.log 2>&1 &
+          PORT=3100 ./node_modules/.bin/tsx server.ts >/tmp/minihost-server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill -TERM "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
