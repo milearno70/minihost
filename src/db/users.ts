@@ -65,6 +65,19 @@ export async function claimInitialAdmin(
   }
 }
 
+export async function updateUserDisplayName(userId: number, displayName: string): Promise<DbUser | null> {
+  try {
+    const rows = await db.update(users)
+      .set({ displayName })
+      .where(eq(users.id, userId))
+      .returning();
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error("Database updateUserDisplayName failed:", error);
+    throw new Error("Unable to update profile right now.", { cause: error });
+  }
+}
+
 export async function getUserById(userId: number): Promise<DbUser | null> {
   try {
     const rows = await db
