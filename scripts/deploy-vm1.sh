@@ -15,7 +15,9 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 git merge --ff-only "origin/$BRANCH"
 docker compose config --quiet
-docker compose build --pull
+docker compose build --pull backend frontend
+# Run migrations with the dedicated SQL_ADMIN_USER before switching traffic.
+docker compose run --rm backend npm run db:migrate
 docker compose up -d --remove-orphans
 
 for attempt in $(seq 1 30); do

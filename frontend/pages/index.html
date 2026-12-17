@@ -50,6 +50,10 @@
           </a>
 
           <p class="nav-label nav-label-secondary">Account</p>
+          <button class="nav-item" type="button" data-section="profile" id="profile-nav-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.2 3.5-6.5 8-6.5s7.2 2.3 8 6.5"/></svg>
+            <span>Profile settings</span>
+          </button>
           <button class="nav-item" id="logout-button" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg>
             <span>Log out</span>
@@ -407,6 +411,31 @@
                 <ul class="workspace-deployments-list" id="workspace-deployments-list" hidden></ul>
               </article>
             </div>
+          </section>
+
+          <section class="websites-section" id="profile-section" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Account</p>
+                <h1>Profile settings</h1>
+                <p class="page-description">Update the display name shown in your MiniHost workspace.</p>
+              </div>
+            </div>
+            <article class="card profile-settings-card">
+              <form id="profile-form">
+                <div class="website-form-field">
+                  <label for="profile-display-name">Display name</label>
+                  <input id="profile-display-name" name="displayName" type="text" minlength="2" maxlength="80" autocomplete="name" required>
+                </div>
+                <div class="website-form-field">
+                  <label for="profile-email">Email address</label>
+                  <input id="profile-email" name="email" type="email" readonly>
+                  <small>Email changes must be completed through your identity provider.</small>
+                </div>
+                <button class="primary-button" id="profile-save-button" type="submit">Save changes</button>
+                <p id="profile-message" role="status" aria-live="polite" hidden></p>
+              </form>
+            </article>
           </section>
         </main>
       </div>

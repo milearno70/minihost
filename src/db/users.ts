@@ -145,14 +145,15 @@ export async function getOrCreateUser(
     if (existingByUid[0]) {
       const current = existingByUid[0];
       const nextRole = isConfiguredAdmin ? "admin" : current.role;
+      const nextDisplayName = current.displayName || displayName;
       if (
         current.email !== email
-        || current.displayName !== displayName
+        || current.displayName !== nextDisplayName
         || current.role !== nextRole
       ) {
         const updated = await db
           .update(users)
-          .set({ email, displayName, role: nextRole })
+          .set({ email, displayName: nextDisplayName, role: nextRole })
           .where(eq(users.id, current.id))
           .returning();
         return updated[0];

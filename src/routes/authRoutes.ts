@@ -5,6 +5,7 @@ import {
   getConfiguredAdminEmail,
   hasAnyAdmin,
   registerLocalUser,
+  updateUserDisplayName,
   type DbUser
 } from "../db/users.ts";
 import { clearSessionCookie, setSessionCookie } from "../lib/session.ts";
@@ -39,6 +40,25 @@ async function buildSafeAuthUserPayload(dbUser: DbUser, verifiedFirebaseIdentity
 
 authRouter.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
   res.json(await buildSafeAuthUserPayload(req.dbUser!, req.user?.email_verified === true));
+});
+
+authRouter.patch("/me", requireAuth, async (req: AuthRequest, res: Response) => {
+  const displayName = typeof req.body?.displayName === "string" ? req.body.displayName.trim() : "";
+  if (displayName.length < 2 || displayName.length > 80) {
+    res.status(400).json({ status: 400, title: "Display name must be between 2 and 80 characters." });
+    return;
+  }
+
+  try {
+    const updated = await updateUserDisplayName(req.dbUser!.id, displayName);
+    if (!updated) {
+      res.status(404).json({ status: 404, title: "Account not found." });
+      return;
+    }
+    res.json(await buildSafeAuthUserPayload(updated, req.user?.email_verified === true));
+  } catch {
+    res.status(500).json({ status: 500, title: "Unable to update profile right now." });
+  }
 });
 
 authRouter.post("/register", async (req, res: Response) => {
