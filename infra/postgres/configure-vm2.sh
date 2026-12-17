@@ -33,12 +33,13 @@ CONF="/etc/postgresql/$PG_VERSION/main/postgresql.conf"
 HBA="/etc/postgresql/$PG_VERSION/main/pg_hba.conf"
 sed -i "s/^#*listen_addresses.*/listen_addresses = '$VM2_PRIVATE_IP'/" "$CONF"
 
-# Keep Unix-socket and loopback rules only. Remove any inherited broad
+# Keep Unix-socket and loopback rules only. Remove inherited broad
 # remote host rules before installing the VM1-specific allow-list.
 HBA_TMP="$(mktemp)"
 awk '
   /^[[:space:]]*#/ || NF == 0 { print; next }
-  $1 == "host" || $1 == "hostssl" || $1 == "hostnossl" {
+  $1 == "host" || $1 == "hostssl" || $1 == "hostnossl" ||
+  $1 == "hostgssenc" || $1 == "hostnogssenc" {
     if ($4 == "127.0.0.1/32" || $4 == "::1/128") print
     next
   }

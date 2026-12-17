@@ -15,6 +15,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [[ ! "$DB_NAME" =~ ^[a-zA-Z0-9_]+$ ]]; then
+  echo "SQL_DB_NAME must contain only letters, numbers and underscores." >&2
+  exit 2
+fi
 if [[ ! "$RETENTION_DAYS" =~ ^[0-9]+$ ]]; then
   echo "RETENTION_DAYS must be a non-negative integer." >&2
   exit 2
@@ -34,14 +38,16 @@ gzip -t "$TEMP_GZIP"
 # Publish atomically only after dump and integrity checks succeed.
 install -m 600 "$TEMP_GZIP" "$FINAL_FILE"
 test -s "$FINAL_FILE"
-
 echo "Verified backup created: $FINAL_FILE"
 
 # Retention runs only after a new valid backup has been published.
-# Never delete the newest backup; preserve at least one valid archive.
-mapfile -t backups < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}_*.dump.gz" -printf '%T@ %p\\n' | sort -nr | awk '{print $2}')
+# Filenames are generated from the validated DB name and UTC timestamp.
+mapfile -t backups < <(
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name "${DB_NAME}_*.dump.gz" \
+    -printf '%T@ %f\n' | sort -nr | cut -d' ' -f2-
+)
 for ((i=1; i<${#backups[@]}; i++)); do
-  file="${backups[$i]}"
+  file="$BACKUP_DIR/${backups[$i]}"
   if find "$file" -maxdepth 0 -mtime "+$RETENTION_DAYS" -print -quit | grep -q .; then
     rm -f -- "$file"
   fi
