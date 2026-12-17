@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17-alpine
@@ -36,11 +36,11 @@ jobs:
       NODE_ENV: test
       SQL_HOST: 127.0.0.1
       SQL_PORT: 5432
-      SQL_USER: postgres
-      SQL_PASSWORD: ci-postgres-password
+      SQL_USER: minihost_app
+      SQL_PASSWORD: ci-app-password
       SQL_DB_NAME: minihost
-      SQL_ADMIN_USER: postgres
-      SQL_ADMIN_PASSWORD: ci-postgres-password
+      SQL_ADMIN_USER: minihost_migrator
+      SQL_ADMIN_PASSWORD: ci-migrator-password
       JWT_SECRET: ci-only-secret-that-is-long-enough-for-tests
       ADMIN_EMAIL: admin@example.test
       ADMIN_INITIAL_PASSWORD: ci-admin-password-long-enough-123
@@ -52,12 +52,58 @@ jobs:
           node-version: "24"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Apply PostgreSQL migrations
+      - name: Provision least-privilege PostgreSQL roles
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          const { Client } = pg;
+          const admin = new Client({
+            host: "127.0.0.1",
+            port: 5432,
+            user: "postgres",
+            password: "ci-postgres-password",
+            database: "postgres"
+          });
+          await admin.connect();
+          await admin.query("CREATE ROLE minihost_migrator LOGIN PASSWORD 'ci-migrator-password'");
+          await admin.query("CREATE ROLE minihost_app LOGIN PASSWORD 'ci-app-password'");
+          await admin.query("ALTER DATABASE minihost OWNER TO minihost_migrator");
+          await admin.query("REVOKE ALL ON DATABASE minihost FROM PUBLIC");
+          await admin.query("GRANT CONNECT ON DATABASE minihost TO minihost_app, minihost_migrator");
+          await admin.end();
+
+          const database = new Client({
+            host: "127.0.0.1",
+            port: 5432,
+            user: "postgres",
+            password: "ci-postgres-password",
+            database: "minihost"
+          });
+          await database.connect();
+          await database.query("REVOKE ALL ON SCHEMA public FROM PUBLIC");
+          await database.query("GRANT USAGE ON SCHEMA public TO minihost_app");
+          await database.query("ALTER DEFAULT PRIVILEGES FOR ROLE minihost_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO minihost_app");
+          await database.query("ALTER DEFAULT PRIVILEGES FOR ROLE minihost_migrator IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO minihost_app");
+          await database.end();
+          NODE
+      - name: Apply PostgreSQL migrations with migration role
         run: npm run db:migrate
-      - name: Verify idempotent admin seed
+      - name: Verify application role and idempotent admin seed
         run: |
           npm run db:seed
           npm run db:seed
+      - name: Verify PostgreSQL backup and restoration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          export PGHOST=127.0.0.1 PGPORT=5432
+          export PGUSER=minihost_migrator PGPASSWORD=ci-migrator-password
+          BACKUP_DIR=/tmp/minihost-backups SQL_DB_NAME=minihost RETENTION_DAYS=14 bash scripts/backup-postgres.sh
+          BACKUP_FILE="$(find /tmp/minihost-backups -type f -name '*.dump.gz' -print -quit)"
+          test -n "$BACKUP_FILE"
+          PGUSER=postgres PGPASSWORD=ci-postgres-password createdb -O minihost_migrator minihost_restore_test
+          PGUSER=postgres PGPASSWORD=ci-postgres-password SQL_USER=minihost_app SQL_ADMIN_USER=minihost_migrator bash scripts/restore-postgres.sh "$BACKUP_FILE" minihost_restore_test
+          PGUSER=minihost_app PGPASSWORD=ci-app-password psql -d minihost_restore_test -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM users"
       - name: Type check
         run: npm run lint
       - name: Unit tests
