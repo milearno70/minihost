@@ -2,34 +2,177 @@ name: MiniHost CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "feature/minihost-completion"]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minihost-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify-and-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: minihost
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d minihost"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      SQL_HOST: 127.0.0.1
+      SQL_PORT: 5432
+      SQL_USER: minihost_app
+      SQL_PASSWORD: ci-app-password
+      SQL_DB_NAME: minihost
+      SQL_ADMIN_USER: minihost_migrator
+      SQL_ADMIN_PASSWORD: ci-migrator-password
+      JWT_SECRET: ci-only-secret-that-is-long-enough-for-tests
+      ADMIN_EMAIL: admin@example.test
+      ADMIN_INITIAL_PASSWORD: ci-admin-password-long-enough-123
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-
+          node-version: "24"
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
+      - name: Provision least-privilege PostgreSQL roles
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          const { Client } = pg;
+          const admin = new Client({
+            host: "127.0.0.1",
+            port: 5432,
+            user: "postgres",
+            password: "ci-postgres-password",
+            database: "postgres"
+          });
+          await admin.connect();
+          await admin.query("CREATE ROLE minihost_migrator LOGIN PASSWORD 'ci-migrator-password'");
+          await admin.query("CREATE ROLE minihost_app LOGIN PASSWORD 'ci-app-password'");
+          await admin.query("ALTER DATABASE minihost OWNER TO minihost_migrator");
+          await admin.query("REVOKE ALL ON DATABASE minihost FROM PUBLIC");
+          await admin.query("GRANT CONNECT ON DATABASE minihost TO minihost_app, minihost_migrator");
+          await admin.end();
 
-      - name: TypeScript type check
+          const database = new Client({
+            host: "127.0.0.1",
+            port: 5432,
+            user: "postgres",
+            password: "ci-postgres-password",
+            database: "minihost"
+          });
+          await database.connect();
+          await database.query("REVOKE ALL ON SCHEMA public FROM PUBLIC");
+          await database.query("GRANT USAGE ON SCHEMA public TO minihost_app");
+          await database.query("ALTER DEFAULT PRIVILEGES FOR ROLE minihost_migrator IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO minihost_app");
+          await database.query("ALTER DEFAULT PRIVILEGES FOR ROLE minihost_migrator IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO minihost_app");
+          await database.end();
+          NODE
+      - name: Apply PostgreSQL migrations with migration role
+        run: npm run db:migrate
+      - name: Verify application role and idempotent admin seed
+        run: |
+          npm run db:seed
+          npm run db:seed
+      - name: Verify PostgreSQL backup and restoration
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          export PGHOST=127.0.0.1 PGPORT=5432
+          export PGUSER=minihost_migrator PGPASSWORD=ci-migrator-password
+          mkdir -p /tmp/minihost-backups
+          STALE_BACKUP=/tmp/minihost-backups/minihost_20000101T000000000Z.dump.gz
+          printf 'stale backup fixture' > "$STALE_BACKUP"
+          touch -d '3 days ago' "$STALE_BACKUP"
+          BACKUP_DIR=/tmp/minihost-backups SQL_DB_NAME=minihost RETENTION_DAYS=1 bash scripts/backup-postgres.sh
+          test ! -e "$STALE_BACKUP"
+          test "$(stat -c '%a' /tmp/minihost-backups)" = "700"
+          BACKUP_FILE="$(find /tmp/minihost-backups -type f -name '*.dump.gz' -print -quit)"
+          test -n "$BACKUP_FILE"
+          test "$(stat -c '%a' "$BACKUP_FILE")" = "600"
+          PGUSER=postgres PGPASSWORD=ci-postgres-password createdb -O minihost_migrator minihost_restore_test
+          PGUSER=postgres PGPASSWORD=ci-postgres-password SQL_USER=minihost_app SQL_ADMIN_USER=minihost_migrator bash scripts/restore-postgres.sh "$BACKUP_FILE" minihost_restore_test
+          PGUSER=minihost_app PGPASSWORD=ci-app-password psql -d minihost_restore_test -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM users"
+      - name: Type check and lint
         run: npm run lint
-
-      - name: Build frontend bundle
+      - name: Unit and integration tests
+        run: npm test
+      - name: Shell syntax checks
+        run: bash -n scripts/*.sh infra/postgres/*.sh infra/ufw/*.sh
+      - name: Infrastructure private IPv4 validation
+        run: |
+          python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.3
+          if python3 infra/postgres/validate-private-ip.py 2001:db8::2 10.20.0.3; then exit 1; fi
+          if python3 infra/postgres/validate-private-ip.py 8.8.8.8 10.20.0.3; then exit 1; fi
+          if python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.2; then exit 1; fi
+      - name: Frontend production build
         run: npm run build
-
-      - name: Build Backend Docker image
+      - name: Backend production health smoke test
+        run: |
+          PORT=3100 ./node_modules/.bin/tsx server.ts >/tmp/minihost-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill -TERM "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3100/api/health/live >/dev/null; then break; fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then cat /tmp/minihost-server.log; exit 1; fi
+            sleep 1
+          done
+          curl --fail --show-error http://127.0.0.1:3100/api/health/ready
+      - name: Backend Docker build
         run: docker build -f Dockerfile.backend -t minihost-backend:ci .
-
-      - name: Build Frontend Docker image
+      - name: Frontend Docker build
         run: docker build -f Dockerfile.frontend -t minihost-frontend:ci .
+      - name: Frontend container smoke test
+        run: |
+          docker run -d --name minihost-frontend-smoke --add-host backend:127.0.0.1 \
+            --tmpfs /run:rw,uid=101,gid=101 \
+            --tmpfs /var/cache/nginx:rw,uid=101,gid=101 \
+            --tmpfs /tmp:rw,uid=101,gid=101 \
+            -p 127.0.0.1:8088:8080 minihost-frontend:ci
+          trap 'docker rm -f minihost-frontend-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8088/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --show-error http://127.0.0.1:8088/maintenance
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8088/does-not-exist)" = "404"
+      - name: Compose configuration checks
+        run: |
+          touch .env
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
+          touch /tmp/firebase-admin.json
+          FIREBASE_ADMIN_CREDENTIALS_FILE=/tmp/firebase-admin.json docker compose -f docker-compose.yml -f docker-compose.firebase.yml config --quiet
+      - name: Default Nginx configuration check
+        run: |
+          docker run --rm --add-host backend:127.0.0.1 \
+            --tmpfs /run:rw,uid=101,gid=101 \
+            --entrypoint nginx minihost-frontend:ci -t
+      - name: TLS Nginx configuration check
+        run: |
+          mkdir -p /tmp/minihost-certs
+          openssl req -x509 -nodes -newkey rsa:2048 -keyout /tmp/minihost-certs/origin-key.pem -out /tmp/minihost-certs/origin.pem -subj "/CN=localhost" -days 1
+          docker run --rm --user 0 --add-host backend:127.0.0.1 \
+            -v "$PWD/infra/nginx/default-ssl.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "/tmp/minihost-certs:/etc/nginx/certs:ro" \
+            --entrypoint nginx minihost-frontend:ci -t

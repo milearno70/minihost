@@ -66,6 +66,12 @@ export const adminRouter = Router();
 
 // One-time initial administrator claim when no admin exists and ADMIN_EMAIL is not set
 adminRouter.post("/bootstrap", requireAuth, async (req: AuthRequest, res: Response) => {
+  // Only a verified Firebase identity may claim the first administrator slot.
+  // Local password sessions cannot self-promote through this endpoint.
+  if (!req.user || req.user.email_verified !== true) {
+    res.status(403).json({ status: 403, title: "Verified Firebase email is required for initial administrator setup." });
+    return;
+  }
   try {
     const result = await claimInitialAdmin(req.dbUser!.id);
     if (!result.claimed) {

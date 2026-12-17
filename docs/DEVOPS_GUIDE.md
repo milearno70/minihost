@@ -1,165 +1,109 @@
-# MiniHost — DevOps Təqdimat və Quraşdırma Bələdçisi
+# MiniHost production deployment — two Ubuntu VMs
 
-Bu bələdçi müəllimin verdiyi 6 əsas DevOps meyarı + bonus tapşırıqları tam yerinə yetirmək və təqdimatda harada nəyi göstərəcəyinizi bilmək üçündür.
+## Architecture and network contract
+- Browser -> Cloudflare DNS/proxy -> VM1 public IP -> Nginx -> backend -> VM2 private IP:5432.
+- VM1 runs Docker Compose: backend TCP 3000 (internal Docker network only), frontend/Nginx TCP 8080 (host TCP 80), optional TLS Nginx TCP 8443 (host TCP 443).
+- VM2 runs PostgreSQL natively on TCP 5432. No PostgreSQL container exists in the VM1 production Compose file.
+- GitHub Actions validates source; CD deploys approved commits from main when secrets are configured.
 
----
+Record actual values from your VM network configuration. Never guess:
+- VM1 public IP: __________________
+- VM1 private IP: __________________
+- VM2 private IP: __________________
+- Application domain: __________________
+- Ports: VM1 80/443; backend internal 3000; Nginx 8080/8443; VM2 PostgreSQL 5432.
 
-## Arxitektura Sxemi
-
-```text
-[ İstifadəçi Brauzeri ]
-          |
-          |  HTTPS (443) - domen.com
-          v
-[ Cloudflare DNS + Proxy (CDN / SSL / DDoS qorunması) ]
-   - A record:     @    -> <VM1_PUBLIC_IP> (Proxied / Orange Cloud)
-   - CNAME record: www  -> domen.com       (Proxied / Orange Cloud)
-          |
-          |  HTTP (80)
-          v
-+-------------------------------------------------------------+
-| VM 1: Ubuntu Application Server                             |
-|   Kod mənbəyi: GitHub / GitLab (git clone / git pull)       |
-|                                                             |
-|   docker-compose.yml (bridge network: minihost-net)         |
-|   +-------------------------------+                         |
-|   | Container 1: minihost-frontend| (Port 80:80)            |
-|   | Nginx + Vite dist-client      |                         |
-|   |  - /          -> statik UI    |                         |
-|   |  - /admin     -> admin UI     |                         |
-|   |  - /api/*     -> proxy        |---+                     |
-|   |  - /sites/*   -> proxy        |---+                     |
-|   +-------------------------------+   |                     |
-|                                       v                     |
-|   +-------------------------------+                         |
-|   | Container 2: minihost-backend | (Port 3000)             |
-|   | Node.js 22 + Express + Drizzle|                         |
-|   +-------------------------------+                         |
-+---------------------------------------|---------------------+
-                                        |
-                                        | TCP Port 5432
-                                        | (UFW yalnız VM1 IP-yə icazə verir)
-                                        v
-+-------------------------------------------------------------+
-| VM 2: Ubuntu Database Server                                |
-|   PostgreSQL 16 (minihost bazası)                           |
-|   Cədvəllər: users, projects, site_files, deployments       |
-|   Avtomatik backup: scripts/backup-postgres.sh (cron)       |
-+-------------------------------------------------------------+
-```
-
----
-
-## Addım-addım Quraşdırma (2 Ubuntu VM)
-
-### 1. VM2 (PostgreSQL Server) quraşdırılması
-VM2-də PostgreSQL quraşdırın və yalnız VM1-in IP ünvanından 5432 portuna icazə verin:
-
+## VM2 — PostgreSQL
+Clone the repository to the path used by the systemd backup service:
 ```bash
-sudo apt update && sudo apt install -y postgresql postgresql-contrib
-sudo -u postgres psql -c "CREATE USER minihost_user WITH PASSWORD 'GUCLU_PAROL';"
-sudo -u postgres psql -c "CREATE DATABASE minihost OWNER minihost_user;"
+sudo git clone https://github.com/milearno70/minihost.git /opt/minihost
+sudo chown -R "$USER":"$USER" /opt/minihost
+cd /opt/minihost && git checkout feature/minihost-completion
+export SQL_PASSWORD="$(openssl rand -hex 32)"
+export SQL_ADMIN_PASSWORD="$(openssl rand -hex 32)"
+sudo --preserve-env=SQL_PASSWORD,SQL_ADMIN_PASSWORD bash infra/postgres/configure-vm2.sh <VM2_PRIVATE_IP> <VM1_PRIVATE_IP>
 ```
+The script accepts only distinct RFC1918 private IPv4 addresses, binds PostgreSQL to VM2's private interface, retains local socket rules, removes remote host rules and included pg_hba fragments, and permits the two VM1 roles only. It creates minihost_app for runtime DML and minihost_migrator as database/schema owner for migrations. UFW defaults to deny inbound, allows OpenSSH, and allows TCP 5432 only from VM1. If SSH is not on port 22, edit the script's OpenSSH rule before running.
+Store both generated passwords securely and transfer them to VM1 over a secure channel. Never commit them.
 
-PostgreSQL konfiqurasiyası (`/etc/postgresql/*/main/postgresql.conf`):
-```ini
-listen_addresses = '*'
-```
-
-İcazə qaydası (`/etc/postgresql/*/main/pg_hba.conf` sonuna əlavə edin):
-```text
-host    minihost    minihost_user    <VM1_IP>/32    scram-sha-256
-```
-
-Restart və Firewall (UFW):
+## VM1 — install and secure the host
+Run on VM1:
 ```bash
-sudo systemctl restart postgresql
-sudo ufw allow from <VM1_IP> to any port 5432 proto tcp
-sudo ufw enable
+sudo git clone https://github.com/milearno70/minihost.git /opt/minihost
+sudo chown -R "$USER":"$USER" /opt/minihost
+cd /opt/minihost && git checkout feature/minihost-completion
+sudo bash scripts/install-docker-ubuntu.sh
+sudo bash infra/ufw/configure-vm1.sh 22
 ```
+If SSH uses another port, pass that port to configure-vm1.sh. Verify SSH access from a second terminal before closing the current session.
 
-*(Bonus — Avtomatik backup)* `scripts/backup-postgres.sh` faylını VM2-yə köçürüb `crontab -e` ilə əlavə edin:
-```cron
-0 2 * * * SQL_DB_NAME=minihost /usr/local/bin/backup-postgres.sh
-```
+Create /opt/minihost/.env with mode 0600 from .env.example. Set NODE_ENV=production, PORT=3000, SQL_HOST=<VM2_PRIVATE_IP> (RFC1918 private IPv4 only; never localhost or a public address), SQL_PORT=5432, SQL_USER=minihost_app, SQL_PASSWORD=<runtime password>, SQL_DB_NAME=minihost, JWT_SECRET=$(openssl rand -hex 32), ADMIN_EMAIL=<initial admin email>, HTTP_BIND_ADDRESS and Firebase settings if needed. The runtime .env must not contain SQL_ADMIN_PASSWORD or ADMIN_INITIAL_PASSWORD. The backend refuses to start if SQL_HOST is not RFC1918 IPv4, JWT_SECRET is shorter than 32 UTF-8 bytes, or ADMIN_EMAIL is missing/invalid. Setting ADMIN_EMAIL disables the first-verified-user admin bootstrap path; run the one-off seed to create the administrator before opening the service to users.
 
----
+Create /opt/minihost/.env.migrations with mode 0600 from .env.migrations.example. Set SQL_ADMIN_USER=minihost_migrator and SQL_ADMIN_PASSWORD=<migration password>. This file is sourced only by the migration script and is not injected into the long-running backend container.
 
-### 2. VM1 (Frontend + Backend Docker VM) quraşdırılması
-VM1-də Docker və Git quraşdırın, kodu GitHub/GitLab-dan çəkin:
-
+Build and start:
 ```bash
-sudo apt update && sudo apt install -y git docker.io docker-compose-v2
-sudo systemctl enable --now docker
-git clone <GITHUB_REPO_URL> minihost
-cd minihost
+cd /opt/minihost
+docker compose config --quiet
+docker compose build --pull backend frontend
+scripts/run-db-migrations.sh
+scripts/run-db-seed.sh
+docker compose up -d --remove-orphans
+docker compose ps
+curl -fsS http://127.0.0.1/api/health/live
+curl -fsS http://127.0.0.1/api/health/ready
+docker compose logs --tail=100
+scripts/check-db-connectivity.sh
 ```
+run-db-seed.sh prompts for the initial admin password without echoing it; it passes that value only to the one-off seed container. The seed is idempotent and refuses to promote an existing non-admin account. Run db:generate on a development workstation when Drizzle schema changes; review and commit generated SQL before production. Do not use db:push unattended in production.
 
-`.env` faylı yaradın (`.env.example` əsasında):
-```env
-PORT=3000
-SQL_HOST=<VM2_IP>
-SQL_PORT=5432
-SQL_USER=minihost_user
-SQL_PASSWORD=GUCLU_PAROL
-SQL_DB_NAME=minihost
-SQL_ADMIN_USER=minihost_user
-SQL_ADMIN_PASSWORD=GUCLU_PAROL
-ADMIN_EMAIL=sizin-admin@gmail.com
-```
+## Firebase Admin credentials
+Firebase client configuration in the frontend is public configuration; Firebase Admin credentials are private. Prefer attaching a VM service identity with the minimum Firebase Authentication permissions so Application Default Credentials work without a key file.
+If a service-account JSON file is unavoidable, store it outside the repository (for example /etc/minihost/firebase-admin.json). The backend runs as UID 1000, so make the file readable only by that container identity: sudo chown 1000:1000 /etc/minihost/firebase-admin.json && sudo chmod 0600 /etc/minihost/firebase-admin.json. In .env set COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml and FIREBASE_ADMIN_CREDENTIALS_FILE=/etc/minihost/firebase-admin.json. The override mounts the file read-only at /run/secrets/firebase-admin.json and sets GOOGLE_APPLICATION_CREDENTIALS inside the backend. If you also enable TLS, include docker-compose.tls.yml in COMPOSE_FILE as well. Never copy the key into frontend assets, Docker build context, or Git.
 
-Verilənlər bazası cədvəllərini VM2-yə tətbiq edin və konteynerləri işə salın:
+## Cloudflare and HTTPS
+Create this Cloudflare DNS record using real values:
+- Type: A
+- Name: <APP_HOSTNAME> (use @ for the zone apex or the chosen subdomain label)
+- IPv4 target: VM1_PUBLIC_IP
+- Proxy status: Proxied (orange cloud)
+- TTL: Auto
+
+Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions. Replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, then activate the TLS profile. Set the origin certificate and key owner to Nginx UID 101 with mode 0600 so the non-root frontend container can read them. The maintenance page is available at /maintenance:
 ```bash
-npm install
-npx drizzle-kit push --config=src/db/drizzle.config.ts
-sudo docker compose up -d --build
+# TLS only:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
+# TLS plus Firebase Admin key:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml:docker-compose.firebase.yml
+docker compose config --quiet
+docker compose up -d --build
+curl -I https://<APP_DOMAIN>
 ```
+The TLS profile redirects HTTP to HTTPS and terminates origin TLS in Nginx. Do not enable Cloudflare Full (strict) before the certificate is installed and tested. After Cloudflare proxying is enabled and tested, run sudo bash infra/ufw/restrict-origin-to-cloudflare.sh on VM1. It downloads and validates Cloudflare's current IPv4/IPv6 ranges, removes broad HTTP/HTTPS ingress rules, and permits ports 80/443 only from Cloudflare. Keep trusted SSH access. VM2 port 5432 remains private and is allowed only from VM1.
 
-Yoxlama:
+## PostgreSQL backups and restoration on VM2
+Create /etc/minihost/backup.env with BACKUP_DIR=/var/backups/minihost and RETENTION_DAYS=14. Use peer authentication for the postgres OS user, or configure PGPASSFILE accessible only to postgres. Set owner postgres:postgres and mode 0600.
+Install and enable the supplied systemd timer:
 ```bash
-sudo docker compose ps
-curl http://localhost/api/health
+sudo install -d -o root -g postgres -m 0750 /etc/minihost
+sudo install -d -o postgres -g postgres -m 0700 /var/backups/minihost
+sudo install -m 0644 infra/postgres/minihost-backup.service /etc/systemd/system/
+sudo install -m 0644 infra/postgres/minihost-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now minihost-backup.timer
+systemctl list-timers minihost-backup.timer
+```
+Run a manual backup once, verify the archive, and copy it to independent storage. Test restoration into a separate database:
+```bash
+sudo -u postgres createdb minihost_restore_test
+sudo -u postgres /opt/minihost/scripts/restore-postgres.sh /var/backups/minihost/<backup.dump.gz> minihost_restore_test
 ```
 
----
+## GitHub CI/CD
+CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS. Docker group membership is root-equivalent; protect the branch and deployment key.
 
-### 3. Cloudflare + DNS + Firebase Domain
-1. Domeninizin Nameserver-lərini **Cloudflare**-ə yönləndirin.
-2. Cloudflare **DNS -> Records** bölməsində:
-   - `A` qeydi: Name = `@`, IPv4 = `<VM1_PUBLIC_IP>`, Proxy status = **Proxied**
-   - `CNAME` qeydi: Name = `www`, Target = `sizin-domen.com`, Proxy status = **Proxied**
-3. Cloudflare **SSL/TLS -> Overview**: rejimini **Flexible** seçin (çünki VM1 Nginx 80 portunda dinləyir, Cloudflare isə istifadəçiyə HTTPS verir).
-4. **Firebase Console -> Authentication -> Settings -> Authorized domains** siyahısına öz domeninizi (`sizin-domen.com`) əlavə edin ki, Google Sign-In yeni domendə işləsin.
+## Deployment and rollback
+scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back application code, first confirm the current database schema remains backward-compatible with the previous application version. The rollback script now verifies the recorded target is contained in the configured remote branch before switching. For a VM deployed from main, run ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh; for a VM still deployed from the feature branch, run DEPLOY_BRANCH=feature/minihost-completion ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh. Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
 
----
-
-## Müəllim Soruşsa Harada Göstərəcəksiniz?
-
-| Meyar | Müəllimə harada və nə göstərəcəksiniz |
-|---|---|
-| **İşlək sayt + CRUD** | Brauzerdə domeninizdə sayt yaratma (**Create**), siyahıya baxma (**Read**), fayl/ad redaktəsi (**Update**), silmə (**Delete**) və canlı `/sites/...` açılışı. |
-| **1) GitHub / GitLab** | GitHub/GitLab repo səhifəsi + VM1 terminalında `git remote -v` və `git log -n 5`. |
-| **2) İki Ubuntu VM** | Bulud/VM panelində 2 ayrı VM (VM1 App, VM2 DB) + hər iki VM-də SSH terminal (`hostnamectl`, `ip a`). |
-| **3) Dockerfiles + Compose** | Repoda `Dockerfile.frontend`, `Dockerfile.backend`, `infra/nginx/default.conf`, `docker-compose.yml` + VM1-də `docker compose ps` və `.env` (`SQL_HOST=<VM2_IP>`). |
-| **4) Cloudflare & 5) DNS** | Cloudflare **DNS Records** ekranı (`A` və `CNAME` qeydləri + Proxied bulud işarəsi) + SSL/TLS səhifəsi + brauzerdə saytın `https://domen.com` ilə açılması. |
-| **6) Arxitektura** | Bu fayldakı arxitektura sxemi (və ya draw.io/Excalidraw diaqramı) üzərindən trafik axını və portların (443 → 80 → 3000 → 5432) izahı. |
-| **Bonus (Nginx, CI/CD, Backup)** | `infra/nginx/default.conf`, `.github/workflows/ci.yml` (GitHub Actions yaşıl check) və `scripts/backup-postgres.sh`. |
-| **Admin Panel (`/admin`)** | `/admin` ünvanında RBAC (`role = 'admin'`) qorumalı idarəetmə paneli: real PostgreSQL statistikaları, istifadəçi/layihə CRUD, deployment monitorinqi və `GET /api/admin/system` DB sağlamlıq yoxlaması. |
-
----
-
-## Admin Panel (`/admin`) İstifadəsi və Testi
-
-1. **İlkin Admin təyinatı**:
-   - `.env` faylında `ADMIN_EMAIL=sizin-email@gmail.com` yazın (həmin hesabla Google-dan daxil olanda avtomatik `admin` rolunu alır), **və ya**
-   - Sistemdə hələ heç bir `admin` yoxdursa, `/admin` səhifəsinə daxil olub **Claim Initial Admin Access** düyməsi ilə birdəfəlik ilkin admin hüququnu aktivləşdirin.
-2. **Səhifələr**:
-   - **Overview**: İstifadəçi, layihə, deployment sayları, son əməliyyatlar, Backend API və PostgreSQL statusu.
-   - **Users**: İstifadəçiləri axtarmaq, rol/status üzrə filtrləmək, yaratmaq, redaktə etmək və silmək (öz hesabını silmə/deaktiv etmə qorunur).
-   - **Projects**: Bütün istifadəçilərin layihələrinə baxmaq, sahibini/statusunu dəyişmək, yaratmaq və silmək.
-   - **Deployments**: Bütün deployment tarixçəsi, statusu, fayl sayı və ölçüsü.
-   - **System Status**: `GET /api/admin/system` üzərindən canlı PostgreSQL bağlantısı və sorğu gecikməsi (`latencyMs`).
-3. **Yoxlama**:
-   - Token olmadan `/api/admin/*` sorğuları `401`, adi `user` rolu ilə `403`, `admin` rolu ilə `200` qaytarır.
-   - Nginx üzərindən `https://domen.com/admin` birbaşa `/pages/admin.html` faylını təqdim edir.
-
+## Remaining external verification
+Repository commits cannot configure VM NICs, run UFW on your machines, create Cloudflare DNS records, install certificates, configure GitHub secrets or prove public HTTPS. Complete those operations on the actual infrastructure and verify from outside the network. No VM IP, domain or successful deployment is assumed.

@@ -24,6 +24,12 @@ const elements = {
   accountEmail: document.getElementById("account-email"),
   dashboardSection: document.getElementById("dashboard-section"),
   websitesSection: document.getElementById("websites-section"),
+  profileSection: document.getElementById("profile-section"),
+  profileForm: document.getElementById("profile-form"),
+  profileNameInput: document.getElementById("profile-display-name"),
+  profileEmailInput: document.getElementById("profile-email"),
+  profileSaveButton: document.getElementById("profile-save-button"),
+  profileMessage: document.getElementById("profile-message"),
   breadcrumbCurrent: document.getElementById("breadcrumb-current"),
   refreshStatus: document.getElementById("refresh-status"),
   serverStatusPill: document.getElementById("server-status-pill"),
@@ -255,21 +261,23 @@ function activateSection(sectionName) {
     }
   });
 
+  elements.dashboardSection.hidden = sectionName !== "dashboard";
+  elements.dashboardSection.classList.toggle("is-active", sectionName === "dashboard");
+  elements.websitesSection.hidden = sectionName !== "websites";
+  elements.profileSection.hidden = sectionName !== "profile";
+
   if (sectionName === "dashboard") {
-    elements.dashboardSection.hidden = false;
-    elements.dashboardSection.classList.add("is-active");
-    elements.websitesSection.hidden = true;
     elements.breadcrumbCurrent.textContent = "Dashboard";
     void loadDashboardSummary();
   } else if (sectionName === "websites") {
-    elements.dashboardSection.hidden = true;
-    elements.dashboardSection.classList.remove("is-active");
-    elements.websitesSection.hidden = false;
     elements.breadcrumbCurrent.textContent = "Websites";
-    closeSidebar();
-    window.scrollTo({ top: 0, behavior: "smooth" });
     void showWebsites();
-    return;
+  } else if (sectionName === "profile") {
+    elements.breadcrumbCurrent.textContent = "Profile settings";
+    const user = getAuthenticatedUser();
+    elements.profileNameInput.value = user?.displayName ?? "";
+    elements.profileEmailInput.value = user?.email ?? "";
+    elements.profileMessage.hidden = true;
   }
 
   closeSidebar();
@@ -290,6 +298,39 @@ elements.refreshStatus.addEventListener("click", () => {
   void checkApiHealth();
   void loadDashboardSummary();
 });
+elements.profileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const displayName = elements.profileNameInput.value.trim();
+  if (displayName.length < 2 || displayName.length > 80) {
+    elements.profileMessage.textContent = "Display name must be between 2 and 80 characters.";
+    elements.profileMessage.hidden = false;
+    return;
+  }
+
+  elements.profileSaveButton.disabled = true;
+  elements.profileMessage.hidden = true;
+  try {
+    const response = await apiRequest("/api/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ displayName })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new ApiError(payload.title || "Unable to save profile.", response.status);
+    const user = getAuthenticatedUser();
+    if (user) user.displayName = payload.displayName;
+    updateAccountDetails();
+    elements.profileNameInput.value = payload.displayName;
+    elements.profileMessage.textContent = "Profile updated.";
+    elements.profileMessage.hidden = false;
+  } catch (error) {
+    elements.profileMessage.textContent = error instanceof ApiError ? error.message : "Unable to save profile.";
+    elements.profileMessage.hidden = false;
+  } finally {
+    elements.profileSaveButton.disabled = false;
+  }
+});
+
 elements.logoutButton.addEventListener("click", async () => {
   elements.logoutButton.disabled = true;
   try {

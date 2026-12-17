@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./index.ts";
 import { deployments, projects, siteFiles } from "./schema.ts";
 
@@ -13,6 +13,7 @@ export interface SnapshotFile {
 
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES_PER_SITE = 100;
+const MAX_SITE_BYTES = 5 * 1024 * 1024;
 
 export const HOSTING_DURATIONS = ["1h", "24h", "3d", "7d", "30d", "never"] as const;
 export type HostingDuration = (typeof HOSTING_DURATIONS)[number];
@@ -202,37 +203,57 @@ export async function upsertSiteFile(
   }
 
   try {
-    const existing = await db
-      .select({ id: siteFiles.id, path: siteFiles.path })
-      .from(siteFiles)
-      .where(eq(siteFiles.projectId, projectId));
+    // Serialize quota checks per project so parallel uploads cannot exceed
+    // the file-count or total-storage limits.
+    return await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext('minihost-site-files'), hashtext(${projectId}))`
+      );
 
-    const alreadyExists = existing.some((f) => f.path === normalized.path);
-    if (!alreadyExists && existing.length >= MAX_FILES_PER_SITE) {
-      return { status: 400, error: `A website can contain at most ${MAX_FILES_PER_SITE} files.` };
-    }
+      const existing = await tx
+        .select({ id: siteFiles.id, path: siteFiles.path, sizeBytes: siteFiles.sizeBytes })
+        .from(siteFiles)
+        .where(eq(siteFiles.projectId, projectId));
 
-    const rows = await db
-      .insert(siteFiles)
-      .values({
-        projectId,
-        path: normalized.path,
-        content,
-        mimeType: normalized.mimeType,
-        sizeBytes
-      })
-      .onConflictDoUpdate({
-        target: [siteFiles.projectId, siteFiles.path],
-        set: {
+      const previousFile = existing.find((file) => file.path === normalized.path);
+      if (!previousFile && existing.length >= MAX_FILES_PER_SITE) {
+        return {
+          status: 400,
+          error: `A website can contain at most ${MAX_FILES_PER_SITE} files.`
+        };
+      }
+
+      const currentBytes = existing.reduce((total, file) => total + file.sizeBytes, 0);
+      const nextTotalBytes = currentBytes - (previousFile?.sizeBytes ?? 0) + sizeBytes;
+      if (nextTotalBytes > MAX_SITE_BYTES) {
+        return {
+          status: 400,
+          error: "A website can contain at most 5 MB of uploaded source files."
+        };
+      }
+
+      const rows = await tx
+        .insert(siteFiles)
+        .values({
+          projectId,
+          path: normalized.path,
           content,
           mimeType: normalized.mimeType,
-          sizeBytes,
-          updatedAt: new Date()
-        }
-      })
-      .returning();
+          sizeBytes
+        })
+        .onConflictDoUpdate({
+          target: [siteFiles.projectId, siteFiles.path],
+          set: {
+            content,
+            mimeType: normalized.mimeType,
+            sizeBytes,
+            updatedAt: new Date()
+          }
+        })
+        .returning();
 
-    return { file: rows[0] };
+      return { file: rows[0] };
+    });
   } catch (error) {
     console.error("Database upsertSiteFile failed:", error);
     throw new Error("Database query failed. Please try again later.", { cause: error });

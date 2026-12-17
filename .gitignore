@@ -1,23 +1,32 @@
-# .NET
-**/bin/
-**/obj/
-*.user
-*.suo
-.vs/
-
-# Environment files
+# Environment and secrets
 .env
 .env.*
 !.env.example
+!.env.migrations.example
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+firebase-admin*.json
+infra/certs/
 
-# Runtime data
+# Runtime data and backups
 uploads/
 sites/
+backups/
+*.dump
+*.dump.gz
+*.log
 
 # Node.js / Vite
 node_modules/
 dist-client/
+coverage/
 
 # Tooling
 .DS_Store
 Thumbs.db
+
+# Local deployment state (VM1 only)
+.previous-good-commit

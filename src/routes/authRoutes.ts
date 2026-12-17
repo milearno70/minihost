@@ -5,6 +5,7 @@ import {
   getConfiguredAdminEmail,
   hasAnyAdmin,
   registerLocalUser,
+  updateUserDisplayName,
   type DbUser
 } from "../db/users.ts";
 import { clearSessionCookie, setSessionCookie } from "../lib/session.ts";
@@ -15,9 +16,9 @@ const BCRYPT_ROUNDS = 12;
 
 export const authRouter = Router();
 
-async function buildSafeAuthUserPayload(dbUser: DbUser) {
+async function buildSafeAuthUserPayload(dbUser: DbUser, verifiedFirebaseIdentity = false) {
   let canBootstrapAdmin = false;
-  if (dbUser.role !== "admin" && !getConfiguredAdminEmail()) {
+  if (verifiedFirebaseIdentity && dbUser.role !== "admin" && !getConfiguredAdminEmail()) {
     try {
       canBootstrapAdmin = !(await hasAnyAdmin());
     } catch {
@@ -38,7 +39,26 @@ async function buildSafeAuthUserPayload(dbUser: DbUser) {
 }
 
 authRouter.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
-  res.json(await buildSafeAuthUserPayload(req.dbUser!));
+  res.json(await buildSafeAuthUserPayload(req.dbUser!, req.user?.email_verified === true));
+});
+
+authRouter.patch("/me", requireAuth, async (req: AuthRequest, res: Response) => {
+  const displayName = typeof req.body?.displayName === "string" ? req.body.displayName.trim() : "";
+  if (displayName.length < 2 || displayName.length > 80) {
+    res.status(400).json({ status: 400, title: "Display name must be between 2 and 80 characters." });
+    return;
+  }
+
+  try {
+    const updated = await updateUserDisplayName(req.dbUser!.id, displayName);
+    if (!updated) {
+      res.status(404).json({ status: 404, title: "Account not found." });
+      return;
+    }
+    res.json(await buildSafeAuthUserPayload(updated, req.user?.email_verified === true));
+  } catch {
+    res.status(500).json({ status: 500, title: "Unable to update profile right now." });
+  }
 });
 
 authRouter.post("/register", async (req, res: Response) => {
@@ -54,8 +74,8 @@ authRouter.post("/register", async (req, res: Response) => {
   if (!email || email.length > 160 || !EMAIL_REGEX.test(email)) {
     fieldErrors.email = "Enter a valid email address.";
   }
-  if (password.length < 8 || password.length > 128) {
-    fieldErrors.password = "Password must be between 8 and 128 characters.";
+  if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+    fieldErrors.password = "Password must be at least 8 characters and no more than 72 UTF-8 bytes.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {

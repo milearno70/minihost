@@ -74,7 +74,6 @@ export function getAuthenticatedUser() {
 async function sendRequest(path, options = {}, forceRefreshToken = false) {
   const {
     authenticated = true,
-    retryOnUnauthorized: _retryOnUnauthorized,
     headers: suppliedHeaders,
     ...fetchOptions
   } = options;
@@ -128,9 +127,9 @@ export async function restoreSession() {
 }
 
 export async function apiRequest(path, options = {}) {
-  const authenticated = options.authenticated !== false;
-  const retryOnUnauthorized = options.retryOnUnauthorized !== false;
-  let response = await sendRequest(path, options, false);
+  const { retryOnUnauthorized = true, ...requestOptions } = options;
+  const authenticated = requestOptions.authenticated !== false;
+  let response = await sendRequest(path, requestOptions, false);
 
   if (response.status === 403) {
     throw createApiError(response, await readJson(response));
@@ -143,7 +142,7 @@ export async function apiRequest(path, options = {}) {
   // Only refresh if using a Firebase session; cookie-only sessions go straight to login
   if (auth.currentUser) {
     try {
-      response = await sendRequest(path, options, true);
+      response = await sendRequest(path, requestOptions, true);
     } catch (error) {
       authenticatedUser = null;
       redirectToLogin("session");
