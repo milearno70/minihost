@@ -30,7 +30,7 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Shell syntax checks
-        run: bash -n scripts/*.sh infra/postgres/*.sh
+        run: bash -n scripts/*.sh infra/postgres/*.sh infra/ufw/*.sh
       - name: Frontend production build
         run: npm run build
       - name: Backend Docker build
@@ -44,7 +44,9 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
       - name: Default Nginx configuration check
         run: |
-          docker run --rm --add-host backend:127.0.0.1 --entrypoint nginx minihost-frontend:ci -t
+          docker run --rm --add-host backend:127.0.0.1 \
+            --tmpfs /run:rw,uid=101,gid=101 \
+            --entrypoint nginx minihost-frontend:ci -t
       - name: TLS Nginx configuration check
         run: |
           mkdir -p /tmp/minihost-certs
