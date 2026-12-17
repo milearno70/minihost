@@ -42,6 +42,8 @@ jobs:
           touch .env
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
+          touch /tmp/firebase-admin.json
+          FIREBASE_ADMIN_CREDENTIALS_FILE=/tmp/firebase-admin.json docker compose -f docker-compose.yml -f docker-compose.firebase.yml config --quiet
       - name: Default Nginx configuration check
         run: |
           docker run --rm --add-host backend:127.0.0.1 \

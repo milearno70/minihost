@@ -38,10 +38,15 @@ export function createRateLimiter(options: {
       return;
     }
 
-    // Opportunistic cleanup bounds memory growth on long-lived instances.
+    // Expire stale clients and cap memory use during high-cardinality traffic.
     if (buckets.size > 10_000) {
       for (const [bucketKey, value] of buckets) {
         if (value.resetAt <= now) buckets.delete(bucketKey);
+      }
+      while (buckets.size > 10_000) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        buckets.delete(oldestKey);
       }
     }
 

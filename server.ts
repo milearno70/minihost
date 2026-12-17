@@ -73,6 +73,16 @@ async function startServer() {
     limit: 5,
     keyPrefix: "auth-register"
   }));
+  app.use("/api/admin/bootstrap", createRateLimiter({
+    windowMs: 60 * 60_000,
+    limit: 3,
+    keyPrefix: "admin-bootstrap"
+  }));
+  app.use("/api/admin", createRateLimiter({
+    windowMs: 60_000,
+    limit: 30,
+    keyPrefix: "admin"
+  }));
 
   app.use("/api/health", healthRouter);
   app.use("/api/auth", authRouter);
