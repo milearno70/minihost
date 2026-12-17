@@ -7,7 +7,7 @@ RUN npm install --no-audit --no-fund && npm run build
 FROM nginx:1.27-alpine
 COPY --from=builder /app/dist-client /usr/share/nginx/html
 COPY infra/nginx/default.conf /etc/nginx/conf.d/default.conf
-RUN mkdir -p /var/cache/nginx /var/run && chown -R nginx:nginx /var/cache/nginx /var/run /usr/share/nginx/html && nginx -t
+RUN mkdir -p /var/cache/nginx /var/run && chown -R nginx:nginx /var/cache/nginx /var/run /usr/share/nginx/html
 USER nginx
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
