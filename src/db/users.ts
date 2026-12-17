@@ -85,48 +85,21 @@ export async function registerLocalUser(input: {
   passwordHash: string;
 }): Promise<{ conflict: true } | { conflict: false; user: DbUser }> {
   const normalizedEmail = input.email.trim().toLowerCase();
-  const configuredAdmin = getConfiguredAdminEmail();
-  const isConfiguredAdmin = emailVerified && Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
 
   try {
     return await db.transaction(async (tx) => {
-      const existingRows = await tx
-        .select()
-        .from(users)
-        .where(ilike(users.email, normalizedEmail))
-        .limit(1);
+      const existingRows = await tx.select().from(users)
+        .where(ilike(users.email, normalizedEmail)).limit(1);
+      if (existingRows[0]) return { conflict: true as const };
 
-      const existing = existingRows[0];
-      if (existing) {
-        // Claim pre-created pending account from Admin console if it has no password/Google link yet
-        if (existing.uid.startsWith("pending:") && !existing.passwordHash) {
-          const updated = await tx
-            .update(users)
-            .set({
-              uid: `local:${crypto.randomUUID()}`,
-              email: normalizedEmail,
-              displayName: input.displayName.trim(),
-              passwordHash: input.passwordHash,
-              role: isConfiguredAdmin ? "admin" : existing.role
-            })
-            .where(eq(users.id, existing.id))
-            .returning();
-          return { conflict: false as const, user: updated[0] };
-        }
-        return { conflict: true as const };
-      }
-
-      const inserted = await tx
-        .insert(users)
-        .values({
-          uid: `local:${crypto.randomUUID()}`,
-          email: normalizedEmail,
-          displayName: input.displayName.trim(),
-          passwordHash: input.passwordHash,
-          role: isConfiguredAdmin ? "admin" : "user",
-          isActive: true
-        })
-        .returning();
+      const inserted = await tx.insert(users).values({
+        uid: `local:${crypto.randomUUID()}`,
+        email: normalizedEmail,
+        displayName: input.displayName.trim(),
+        passwordHash: input.passwordHash,
+        role: "user",
+        isActive: true
+      }).returning();
 
       return { conflict: false as const, user: inserted[0] };
     });
@@ -138,31 +111,10 @@ export async function registerLocalUser(input: {
 
 export async function findUserForPasswordLogin(email: string): Promise<DbUser | null> {
   const normalizedEmail = email.trim().toLowerCase();
-  const configuredAdmin = getConfiguredAdminEmail();
-  const isConfiguredAdmin = Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
-
   try {
-    const rows = await db
-      .select()
-      .from(users)
-      .where(ilike(users.email, normalizedEmail))
-      .limit(1);
-
-    const user = rows[0];
-    if (!user) {
-      return null;
-    }
-
-    if (isConfiguredAdmin && user.role !== "admin") {
-      const updated = await db
-        .update(users)
-        .set({ role: "admin" })
-        .where(eq(users.id, user.id))
-        .returning();
-      return updated[0] ?? user;
-    }
-
-    return user;
+    const rows = await db.select().from(users)
+      .where(ilike(users.email, normalizedEmail)).limit(1);
+    return rows[0] ?? null;
   } catch (error) {
     console.error("Database findUserForPasswordLogin failed:", error);
     throw new Error("Unable to sign in right now.", { cause: error });
@@ -177,7 +129,7 @@ export async function getOrCreateUser(
 ): Promise<DbUser> {
   const configuredAdmin = getConfiguredAdminEmail();
   const normalizedEmail = email.trim().toLowerCase();
-  const isConfiguredAdmin = Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
+  const isConfiguredAdmin = emailVerified && Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
 
   try {
     const existingByUid = await db

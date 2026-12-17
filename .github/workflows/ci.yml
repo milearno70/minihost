@@ -18,27 +18,20 @@ jobs:
   verify-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-
-      - name: TypeScript type check
+      - name: Type check
         run: npm run lint
-
-      - name: Build frontend bundle
+      - name: Unit tests
+        run: npm test
+      - name: Frontend production build
         run: npm run build
-
-      - name: Build backend Docker image
+      - name: Backend Docker build
         run: docker build -f Dockerfile.backend -t minihost-backend:ci .
-
-      - name: Build frontend Docker image
+      - name: Frontend Docker build
         run: docker build -f Dockerfile.frontend -t minihost-frontend:ci .
