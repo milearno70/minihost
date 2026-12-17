@@ -51,7 +51,8 @@ The repository already contained authentication, user/admin routing, project and
 - Migration and seed helper scripts keep migration/admin passwords out of the long-running backend environment.
 - Timestamped compressed backups are integrity-checked before publication and retention.
 - A systemd backup service/timer and restore script are provided.
-- VM1 deployment script refuses a dirty checkout, fast-forwards only, builds images, migrates before switching services and checks readiness.
+- VM1 deployment script refuses a dirty checkout, verifies the requested commit is on the approved remote branch, builds images, migrates before switching services and checks readiness.
+- CD waits for successful CI on main and deploys the exact tested commit SHA.
 
 ### Frontend
 - Added profile settings backed by the authenticated API.
@@ -60,7 +61,7 @@ The repository already contained authentication, user/admin routing, project and
 
 ## Verification scope
 
-The CI workflow runs Node.js 24 and PostgreSQL 17. It validates TypeScript, unit/integration tests, database migrations, least-privilege runtime access, repeatable seed, backup/restore, shell syntax, Vite build, backend/frontend Docker builds, Compose profiles, backend readiness and Nginx configuration/runtime smoke tests.
+The CI workflow runs Node.js 24 and PostgreSQL 17. It validates TypeScript, unit/integration tests, rate limits, authentication/session/profile flows, project ownership, real static-site deploy/unpublish, database migrations, least-privilege runtime access, repeatable seed, backup/restore, shell syntax, Vite build, backend/frontend Docker builds, Compose profiles, backend readiness and Nginx configuration/runtime smoke tests.
 
 Always match a successful CI run to its exact head commit SHA. A run does not verify later commits.
 

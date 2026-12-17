@@ -104,7 +104,7 @@ sudo -u postgres /opt/minihost/scripts/restore-postgres.sh /var/backups/minihost
 CI checks TypeScript, unit tests, shell syntax, frontend build, Docker builds, Compose profiles and Nginx configuration. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS. Docker group membership is root-equivalent; protect the branch and deployment key.
 
 ## Deployment and rollback
-scripts/deploy-vm1.sh fetches and fast-forwards the approved branch, refuses a dirty working tree, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. To roll back, checkout the previous approved commit and rebuild with docker compose up -d --build --remove-orphans. Never run docker compose down -v in production.
+scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. To roll back, checkout the previous approved commit and rebuild with docker compose up -d --build --remove-orphans. Never run docker compose down -v in production.
 
 ## Remaining external verification
 Repository commits cannot configure VM NICs, run UFW on your machines, create Cloudflare DNS records, install certificates, configure GitHub secrets or prove public HTTPS. Complete those operations on the actual infrastructure and verify from outside the network. No VM IP, domain or successful deployment is assumed.

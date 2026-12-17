@@ -2,18 +2,31 @@
 set -Eeuo pipefail
 cd "${APP_DIR:-/opt/minihost}"
 BRANCH="${DEPLOY_BRANCH:-feature/minihost-completion}"
+COMMIT="${DEPLOY_COMMIT:-}"
 
-git fetch origin "$BRANCH"
-if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
-  git checkout "$BRANCH"
-else
-  git checkout -b "$BRANCH" "origin/$BRANCH"
-fi
+git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Refusing deployment: working tree contains local changes." >&2
   exit 1
 fi
-git merge --ff-only "origin/$BRANCH"
+
+if [[ -n "$COMMIT" ]]; then
+  git cat-file -e "$COMMIT^{commit}"
+  if ! git merge-base --is-ancestor "$COMMIT" "origin/$BRANCH"; then
+    echo "Requested deployment commit is not contained in origin/$BRANCH." >&2
+    exit 1
+  fi
+  git switch --detach "$COMMIT"
+else
+  if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    git switch "$BRANCH"
+  else
+    git switch --create "$BRANCH" --track "origin/$BRANCH"
+  fi
+  git merge --ff-only "origin/$BRANCH"
+fi
+
 docker compose config --quiet
 docker compose build --pull backend frontend
 ./scripts/run-db-migrations.sh

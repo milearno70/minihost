@@ -29,8 +29,8 @@ flowchart LR
   end
 
   GitHub["GitHub repository\nfeature / main branches"] --> CI["GitHub Actions CI\nTypecheck, tests, migrations, builds"]
-  CI -->|approved main push / manual dispatch| CD["GitHub Actions CD"]
-  CD -->|restricted SSH deployment| VM1
+  CI -->|successful CI on main| CD["GitHub Actions CD"]
+  CD -->|exact tested commit via restricted SSH| VM1
   Dumps -->|operator-managed offsite copy| Offsite["Independent backup storage"]
 ```
 
@@ -59,10 +59,10 @@ flowchart LR
 ## Deployment flow
 
 1. Developer pushes to the existing GitHub feature branch and opens a Pull Request.
-2. GitHub Actions runs TypeScript checks, unit/integration tests, real PostgreSQL migration/seed/backup/restore checks, Docker builds, Compose validation and Nginx configuration tests.
-3. After approval and merge to main, CD uses GitHub Secrets and a restricted SSH deployment identity to fetch the approved commit on VM1.
-4. VM1 builds images, applies migrations using the dedicated migration environment, restarts services and checks backend readiness.
-5. Rollback is performed by checking out the previous approved commit and rebuilding. PostgreSQL data is not removed by deployment.
+2. GitHub Actions runs TypeScript checks, unit/integration tests, real PostgreSQL migration/seed/backup/restore checks, Docker builds, Compose validation, backend health and Nginx configuration/runtime tests.
+3. After review and merge to main, the CD workflow waits for the successful MiniHost CI run on main.
+4. CD passes that CI run's exact head SHA to VM1. The deployment script verifies that the commit belongs to origin/main, checks out that exact commit in detached mode, builds images, applies migrations and checks readiness.
+5. Rollback is performed by deploying a previous approved and CI-verified commit. PostgreSQL data is not removed by deployment.
 
 ## Deployment inputs still required
 
