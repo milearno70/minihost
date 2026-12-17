@@ -17,7 +17,7 @@ export const authRouter = Router();
 
 async function buildSafeAuthUserPayload(dbUser: DbUser) {
   let canBootstrapAdmin = false;
-  if (dbUser.role !== "admin" && !getConfiguredAdminEmail()) {
+  if (dbUser.role !== "admin" && !dbUser.uid.startsWith("local:") && !getConfiguredAdminEmail()) {
     try {
       canBootstrapAdmin = !(await hasAnyAdmin());
     } catch {
@@ -54,8 +54,8 @@ authRouter.post("/register", async (req, res: Response) => {
   if (!email || email.length > 160 || !EMAIL_REGEX.test(email)) {
     fieldErrors.email = "Enter a valid email address.";
   }
-  if (password.length < 8 || password.length > 128) {
-    fieldErrors.password = "Password must be between 8 and 128 characters.";
+  if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+    fieldErrors.password = "Password must be at least 8 characters and no more than 72 UTF-8 bytes.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {

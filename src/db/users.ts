@@ -104,6 +104,10 @@ export async function registerLocalUser(input: {
       return { conflict: false as const, user: inserted[0] };
     });
   } catch (error) {
+    const databaseError = error as { code?: string; cause?: { code?: string } };
+    if (databaseError.code === "23505" || databaseError.cause?.code === "23505") {
+      return { conflict: true as const };
+    }
     console.error("Database registerLocalUser failed:", error);
     throw new Error("Unable to register account right now.", { cause: error });
   }

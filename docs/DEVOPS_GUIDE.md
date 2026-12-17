@@ -51,7 +51,23 @@ Do not use db:push as an unattended production migration.
 ## Cloudflare and HTTPS
 Create an A record for the actual application hostname targeting VM1_PUBLIC_IP. Enable proxy only after origin reachability is verified. Use Full (strict) only after installing a valid Cloudflare Origin CA or publicly trusted origin certificate. Current Nginx config is HTTP-only on container port 8080; TLS termination must be configured before HTTPS is considered complete. Permit VM1 inbound 80/443 and trusted SSH only; VM2 port 5432 remains private.
 
+## Verify VM1-to-VM2 connectivity
+
+After the containers start, run scripts/check-db-connectivity.sh on VM1. It queries PostgreSQL from inside the backend container and prints the actual server address. A successful TCP connection is not a substitute for checking that the returned server address belongs to VM2's private interface.
+
 ## Backups and restoration
+
+Install the supplied systemd timer on VM2 after cloning the repository:
+```bash
+sudo install -m 0644 infra/postgres/minihost-backup.service /etc/systemd/system/
+sudo install -m 0644 infra/postgres/minihost-backup.timer /etc/systemd/system/
+sudo install -d -o postgres -g postgres -m 0700 /var/backups/minihost
+sudo systemctl daemon-reload
+sudo systemctl enable --now minihost-backup.timer
+systemctl list-timers minihost-backup.timer
+```
+
+Create /etc/minihost/backup.env with BACKUP_DIR and RETENTION_DAYS, owner postgres:postgres and mode 0600. Use peer authentication for the postgres OS user or configure a root-owned PGPASSFILE and adapt the service to point to it.
 On VM2 run scripts/backup-postgres.sh using a PostgreSQL backup role and peer authentication or a root-owned PGPASSFILE mode 0600. Configure BACKUP_DIR and RETENTION_DAYS. Schedule with systemd timer/cron and copy archives to independent storage. Test restore into a separate test database using scripts/restore-postgres.sh <backup.dump.gz> <test_database>.
 
 ## Rollback
