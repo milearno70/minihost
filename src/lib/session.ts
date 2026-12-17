@@ -11,8 +11,16 @@ let runtimeJwtSecret: string | null = null;
 function getJwtSecret(): string {
   const configured = process.env["JWT_SECRET"]?.trim();
   if (configured) {
+    if (configured.length < 32) {
+      throw new Error("JWT_SECRET must contain at least 32 characters.");
+    }
     return configured;
   }
+
+  if (process.env["NODE_ENV"] === "production") {
+    throw new Error("JWT_SECRET must be configured in production.");
+  }
+
   if (!runtimeJwtSecret) {
     runtimeJwtSecret = crypto.randomBytes(32).toString("hex");
   }
@@ -66,15 +74,24 @@ function appendCookieHeader(res: Response, cookieValue: string): void {
   }
 }
 
+function sessionCookieAttributes(maxAge: number): string {
+  const secure = process.env["NODE_ENV"] === "production" ? "; Secure" : "";
+  return `; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=${maxAge}`;
+}
+
 export function setSessionCookie(res: Response, user: Pick<DbUser, "id" | "uid">): void {
   const token = signSessionToken(user);
-  const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${SESSION_TTL_SECONDS}`;
-  appendCookieHeader(res, cookie);
+  appendCookieHeader(
+    res,
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}${sessionCookieAttributes(SESSION_TTL_SECONDS)}`
+  );
 }
 
 export function clearSessionCookie(res: Response): void {
-  const cookie = `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`;
-  appendCookieHeader(res, cookie);
+  appendCookieHeader(
+    res,
+    `${SESSION_COOKIE_NAME}=${sessionCookieAttributes(0)}`
+  );
 }
 
 export function isCsrfSafeCookieRequest(req: Request): boolean {
