@@ -2,12 +2,14 @@ import { relations } from "drizzle-orm";
 import {
   boolean,
   integer,
+  index,
   pgTable,
   serial,
   text,
   timestamp,
   uniqueIndex,
-  uuid
+  uuid,
+  sql
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -19,7 +21,9 @@ export const users = pgTable("users", {
   role: text("role").notNull().default("user"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
-});
+}, (table) => [
+  uniqueIndex("users_email_lower_unique").on(sql`lower(${table.email})`)
+]);
 
 export const projects = pgTable("projects", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -36,7 +40,10 @@ export const projects = pgTable("projects", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
-});
+}, (table) => [
+  index("projects_owner_created_idx").on(table.ownerId, table.createdAt),
+  index("projects_status_idx").on(table.status)
+]);
 
 export const siteFiles = pgTable(
   "site_files",
@@ -53,7 +60,8 @@ export const siteFiles = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
   (table) => [
-    uniqueIndex("site_files_project_path_idx").on(table.projectId, table.path)
+    uniqueIndex("site_files_project_path_idx").on(table.projectId, table.path),
+    index("site_files_project_idx").on(table.projectId)
   ]
 );
 
@@ -69,7 +77,9 @@ export const deployments = pgTable("deployments", {
   totalBytes: integer("total_bytes").notNull().default(0),
   snapshotJson: text("snapshot_json"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
-});
+}, (table) => [
+  index("deployments_project_created_idx").on(table.projectId, table.createdAt)
+]);
 
 export const usersRelations = relations(users, ({ many }) => ({
   projects: many(projects)

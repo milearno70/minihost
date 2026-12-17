@@ -5,3 +5,9 @@ dist-client
 .env.*
 !.env.example
 *.log
+*.dump
+*.dump.gz
+backups
+uploads
+sites
+coverage

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, ilike, like } from "drizzle-orm";
+import { and, eq, ilike, like, sql } from "drizzle-orm";
 import { db } from "./index.ts";
 import { users } from "./schema.ts";
 
@@ -35,6 +35,7 @@ export async function claimInitialAdmin(
 
   try {
     return await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(741852963)`);
       const existingAdmins = await tx
         .select({ id: users.id })
         .from(users)
@@ -85,7 +86,7 @@ export async function registerLocalUser(input: {
 }): Promise<{ conflict: true } | { conflict: false; user: DbUser }> {
   const normalizedEmail = input.email.trim().toLowerCase();
   const configuredAdmin = getConfiguredAdminEmail();
-  const isConfiguredAdmin = Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
+  const isConfiguredAdmin = emailVerified && Boolean(configuredAdmin) && normalizedEmail === configuredAdmin;
 
   try {
     return await db.transaction(async (tx) => {
@@ -204,7 +205,7 @@ export async function getOrCreateUser(
     }
 
     // Link pre-created pending user or verified local password user with the same email
-    if (normalizedEmail) {
+    if (normalizedEmail && emailVerified) {
       const pendingMatch = await db
         .select()
         .from(users)
