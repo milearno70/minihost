@@ -12,7 +12,16 @@ MIGRATOR_USER="${SQL_ADMIN_USER:-minihost_migrator}"
 for name in "$DB_NAME" "$APP_USER" "$MIGRATOR_USER"; do
   [[ "$name" =~ ^[a-zA-Z0-9_]+$ ]] || { echo "Invalid database/role name." >&2; exit 2; }
 done
-[[ "$VM2_PRIVATE_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && "$VM1_PRIVATE_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo "Private addresses must be IPv4." >&2; exit 2; }
+python3 - "$VM2_PRIVATE_IP" "$VM1_PRIVATE_IP" <<'PY'
+import ipaddress
+import sys
+for value in sys.argv[1:]:
+    address = ipaddress.ip_address(value)
+    if not address.is_private:
+        raise SystemExit(f"Address is not a private IP: {value}")
+if sys.argv[1] == sys.argv[2]:
+    raise SystemExit("VM1 and VM2 private addresses must differ.")
+PY
 [[ "${SQL_PASSWORD:-}" =~ ^[a-fA-F0-9]{48,}$ && "${SQL_ADMIN_PASSWORD:-}" =~ ^[a-fA-F0-9]{48,}$ ]] || { echo "Set two 48+ character hex passwords (openssl rand -hex 32)." >&2; exit 2; }
 [[ "$APP_USER" != "$MIGRATOR_USER" ]] || { echo "Runtime and migration roles must differ." >&2; exit 2; }
 

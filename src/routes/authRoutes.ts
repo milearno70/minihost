@@ -15,9 +15,9 @@ const BCRYPT_ROUNDS = 12;
 
 export const authRouter = Router();
 
-async function buildSafeAuthUserPayload(dbUser: DbUser) {
+async function buildSafeAuthUserPayload(dbUser: DbUser, verifiedFirebaseIdentity = false) {
   let canBootstrapAdmin = false;
-  if (dbUser.role !== "admin" && !dbUser.uid.startsWith("local:") && !getConfiguredAdminEmail()) {
+  if (verifiedFirebaseIdentity && dbUser.role !== "admin" && !getConfiguredAdminEmail()) {
     try {
       canBootstrapAdmin = !(await hasAnyAdmin());
     } catch {
@@ -38,7 +38,7 @@ async function buildSafeAuthUserPayload(dbUser: DbUser) {
 }
 
 authRouter.get("/me", requireAuth, async (req: AuthRequest, res: Response) => {
-  res.json(await buildSafeAuthUserPayload(req.dbUser!));
+  res.json(await buildSafeAuthUserPayload(req.dbUser!, req.user?.email_verified === true));
 });
 
 authRouter.post("/register", async (req, res: Response) => {

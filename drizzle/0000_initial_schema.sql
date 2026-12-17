@@ -35,9 +35,9 @@ CREATE TABLE IF NOT EXISTS "site_files" (
   "mime_type" text NOT NULL DEFAULT 'text/plain',
   "size_bytes" integer NOT NULL DEFAULT 0 CHECK ("size_bytes" >= 0),
   "created_at" timestamptz NOT NULL DEFAULT now(),
-  "updated_at" timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT "site_files_project_path_unique" UNIQUE ("project_id","path")
+  "updated_at" timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS "site_files_project_path_idx" ON "site_files" ("project_id","path");
 CREATE INDEX IF NOT EXISTS "site_files_project_idx" ON "site_files" ("project_id");
 
 CREATE TABLE IF NOT EXISTS "deployments" (
