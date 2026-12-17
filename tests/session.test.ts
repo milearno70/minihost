@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { signSessionToken, verifySessionToken } from "../src/lib/session.ts";
+import type { Request } from "express";
+import { isCsrfSafeCookieRequest, signSessionToken, verifySessionToken } from "../src/lib/session.ts";
 
 test("session token verifies the user identity and rejects tampering", () => {
   process.env.JWT_SECRET = "test-secret-with-at-least-32-characters-long";
@@ -22,4 +23,26 @@ test("production session configuration refuses a missing secret", () => {
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }
+});
+
+test("cookie-authenticated writes reject cross-origin and missing-origin requests", () => {
+  const request = (method: string, headers: Record<string, string>) =>
+    ({ method, headers }) as unknown as Request;
+
+  assert.equal(
+    isCsrfSafeCookieRequest(request("POST", { origin: "https://attacker.example", host: "app.example" })),
+    false
+  );
+  assert.equal(
+    isCsrfSafeCookieRequest(request("POST", { host: "app.example" })),
+    false
+  );
+  assert.equal(
+    isCsrfSafeCookieRequest(request("POST", { origin: "https://app.example", host: "app.example" })),
+    true
+  );
+  assert.equal(
+    isCsrfSafeCookieRequest(request("GET", { origin: "https://attacker.example", host: "app.example" })),
+    true
+  );
 });

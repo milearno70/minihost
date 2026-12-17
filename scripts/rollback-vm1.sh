@@ -23,8 +23,12 @@ if [[ ! "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
   echo "The recorded previous commit is invalid." >&2
   exit 1
 fi
-git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-git cat-file -e "$TARGET^{commit}"
+REMOTE_REF="refs/remotes/origin/$BRANCH"
+git fetch origin "refs/heads/$BRANCH:$REMOTE_REF"
+if ! git merge-base --is-ancestor "$TARGET" "$REMOTE_REF"; then
+  echo "Refusing rollback: target commit is not contained in origin/$BRANCH." >&2
+  exit 1
+fi
 
 git switch --detach "$TARGET"
 if ! docker compose config --quiet ||

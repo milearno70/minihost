@@ -12,6 +12,7 @@ import { createProjectRouter } from "./src/routes/projectRoutes.ts";
 import { sitesRouter } from "./src/routes/sitesRoutes.ts";
 import { createRateLimiter } from "./src/middleware/rateLimit.ts";
 import { pool } from "./src/db/index.ts";
+import { validateProductionConfig } from "./src/lib/productionConfig.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,14 +20,7 @@ const isProduction = process.env.NODE_ENV === "production";
 
 async function startServer() {
   if (isProduction) {
-    const required = ["SQL_HOST", "SQL_USER", "SQL_PASSWORD", "SQL_DB_NAME", "JWT_SECRET"];
-    const missing = required.filter((name) => !process.env[name]?.trim());
-    if (missing.length) {
-      throw new Error(`Missing required production environment variables: ${missing.join(", ")}`);
-    }
-    if (process.env.SQL_HOST === "localhost" || process.env.SQL_HOST === "127.0.0.1") {
-      throw new Error("Production SQL_HOST must be the private address of VM2, not localhost.");
-    }
+    validateProductionConfig(process.env);
   }
 
   const app = express();

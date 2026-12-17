@@ -104,12 +104,18 @@ jobs:
           PGUSER=postgres PGPASSWORD=ci-postgres-password createdb -O minihost_migrator minihost_restore_test
           PGUSER=postgres PGPASSWORD=ci-postgres-password SQL_USER=minihost_app SQL_ADMIN_USER=minihost_migrator bash scripts/restore-postgres.sh "$BACKUP_FILE" minihost_restore_test
           PGUSER=minihost_app PGPASSWORD=ci-app-password psql -d minihost_restore_test -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM users"
-      - name: Type check
+      - name: Type check and lint
         run: npm run lint
-      - name: Unit tests
+      - name: Unit and integration tests
         run: npm test
       - name: Shell syntax checks
         run: bash -n scripts/*.sh infra/postgres/*.sh infra/ufw/*.sh
+      - name: Infrastructure private IPv4 validation
+        run: |
+          python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.3
+          if python3 infra/postgres/validate-private-ip.py 2001:db8::2 10.20.0.3; then exit 1; fi
+          if python3 infra/postgres/validate-private-ip.py 8.8.8.8 10.20.0.3; then exit 1; fi
+          if python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.2; then exit 1; fi
       - name: Frontend production build
         run: npm run build
       - name: Backend production health smoke test

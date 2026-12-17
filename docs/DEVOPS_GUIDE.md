@@ -23,7 +23,7 @@ export SQL_PASSWORD="$(openssl rand -hex 32)"
 export SQL_ADMIN_PASSWORD="$(openssl rand -hex 32)"
 sudo --preserve-env=SQL_PASSWORD,SQL_ADMIN_PASSWORD bash infra/postgres/configure-vm2.sh <VM2_PRIVATE_IP> <VM1_PRIVATE_IP>
 ```
-The script validates private IPv4 addresses, binds PostgreSQL only to VM2's private address, retains local socket rules, removes remote host rules from pg_hba.conf, and permits the two VM1 roles only. It creates minihost_app for runtime DML and minihost_migrator as database/schema owner for migrations. UFW defaults to deny inbound, allows OpenSSH, and allows TCP 5432 only from VM1. If SSH is not on port 22, edit the script's OpenSSH rule before running.
+The script accepts only distinct RFC1918 private IPv4 addresses, binds PostgreSQL to VM2's private interface, retains local socket rules, removes remote host rules and included pg_hba fragments, and permits the two VM1 roles only. It creates minihost_app for runtime DML and minihost_migrator as database/schema owner for migrations. UFW defaults to deny inbound, allows OpenSSH, and allows TCP 5432 only from VM1. If SSH is not on port 22, edit the script's OpenSSH rule before running.
 Store both generated passwords securely and transfer them to VM1 over a secure channel. Never commit them.
 
 ## VM1 — install and secure the host
@@ -37,7 +37,7 @@ sudo bash infra/ufw/configure-vm1.sh 22
 ```
 If SSH uses another port, pass that port to configure-vm1.sh. Verify SSH access from a second terminal before closing the current session.
 
-Create /opt/minihost/.env with mode 0600 from .env.example. Set NODE_ENV=production, PORT=3000, SQL_HOST=<VM2_PRIVATE_IP> (never localhost), SQL_PORT=5432, SQL_USER=minihost_app, SQL_PASSWORD=<runtime password>, SQL_DB_NAME=minihost, JWT_SECRET=$(openssl rand -hex 32), ADMIN_EMAIL, HTTP_BIND_ADDRESS and Firebase settings if needed. The runtime .env must not contain SQL_ADMIN_PASSWORD or ADMIN_INITIAL_PASSWORD.
+Create /opt/minihost/.env with mode 0600 from .env.example. Set NODE_ENV=production, PORT=3000, SQL_HOST=<VM2_PRIVATE_IP> (RFC1918 private IPv4 only; never localhost or a public address), SQL_PORT=5432, SQL_USER=minihost_app, SQL_PASSWORD=<runtime password>, SQL_DB_NAME=minihost, JWT_SECRET=$(openssl rand -hex 32), ADMIN_EMAIL, HTTP_BIND_ADDRESS and Firebase settings if needed. The runtime .env must not contain SQL_ADMIN_PASSWORD or ADMIN_INITIAL_PASSWORD. The backend refuses to start if SQL_HOST is not RFC1918 IPv4 or JWT_SECRET is shorter than 32 UTF-8 bytes.
 
 Create /opt/minihost/.env.migrations with mode 0600 from .env.migrations.example. Set SQL_ADMIN_USER=minihost_migrator and SQL_ADMIN_PASSWORD=<migration password>. This file is sourced only by the migration script and is not injected into the long-running backend container.
 
@@ -69,8 +69,7 @@ Create this Cloudflare DNS record using real values:
 - Proxy status: Proxied (orange cloud)
 - TTL: Auto
 
-Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions.
-Replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, then activate the TLS profile. Set the origin certificate and key owner to Nginx UID 101 with mode 0600 so the non-root frontend container can read them. The maintenance page is available at /maintenance:
+Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions. Replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, then activate the TLS profile. Set the origin certificate and key owner to Nginx UID 101 with mode 0600 so the non-root frontend container can read them. The maintenance page is available at /maintenance:
 ```bash
 # TLS only:
 # COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
@@ -101,10 +100,10 @@ sudo -u postgres /opt/minihost/scripts/restore-postgres.sh /var/backups/minihost
 ```
 
 ## GitHub CI/CD
-CI checks TypeScript, unit tests, shell syntax, frontend build, Docker builds, Compose profiles and Nginx configuration. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS. Docker group membership is root-equivalent; protect the branch and deployment key.
+CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS. Docker group membership is root-equivalent; protect the branch and deployment key.
 
 ## Deployment and rollback
-scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back the application code, first confirm that the current database schema remains backward-compatible with the previous application version, then run `ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh`. The script rebuilds the previous version, checks readiness and swaps the rollback pointer only after success. Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
+scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back application code, first confirm the current database schema remains backward-compatible with the previous application version. The rollback script now verifies the recorded target is contained in the configured remote branch before switching. For a VM deployed from main, run ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh; for a VM still deployed from the feature branch, run DEPLOY_BRANCH=feature/minihost-completion ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh. Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
 
 ## Remaining external verification
 Repository commits cannot configure VM NICs, run UFW on your machines, create Cloudflare DNS records, install certificates, configure GitHub secrets or prove public HTTPS. Complete those operations on the actual infrastructure and verify from outside the network. No VM IP, domain or successful deployment is assumed.

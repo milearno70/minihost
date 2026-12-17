@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 if [[ $# -ne 2 ]]; then
-  echo "Usage: sudo $0 <VM2_PRIVATE_IP> <VM1_PRIVATE_IP>" >&2
+  echo "Usage: sudo $0 <VM2_PRIVATE_IPV4> <VM1_PRIVATE_IPV4>" >&2
   exit 2
 fi
 VM2_PRIVATE_IP="$1"
@@ -12,16 +12,7 @@ MIGRATOR_USER="${SQL_ADMIN_USER:-minihost_migrator}"
 for name in "$DB_NAME" "$APP_USER" "$MIGRATOR_USER"; do
   [[ "$name" =~ ^[a-zA-Z0-9_]+$ ]] || { echo "Invalid database/role name." >&2; exit 2; }
 done
-python3 - "$VM2_PRIVATE_IP" "$VM1_PRIVATE_IP" <<'PY'
-import ipaddress
-import sys
-for value in sys.argv[1:]:
-    address = ipaddress.ip_address(value)
-    if not address.is_private:
-        raise SystemExit(f"Address is not a private IP: {value}")
-if sys.argv[1] == sys.argv[2]:
-    raise SystemExit("VM1 and VM2 private addresses must differ.")
-PY
+python3 "$(dirname "$0")/validate-private-ip.py" "$VM2_PRIVATE_IP" "$VM1_PRIVATE_IP"
 [[ "${SQL_PASSWORD:-}" =~ ^[a-fA-F0-9]{48,}$ && "${SQL_ADMIN_PASSWORD:-}" =~ ^[a-fA-F0-9]{48,}$ ]] || { echo "Set two 48+ character hex passwords (openssl rand -hex 32)." >&2; exit 2; }
 [[ "$APP_USER" != "$MIGRATOR_USER" ]] || { echo "Runtime and migration roles must differ." >&2; exit 2; }
 
@@ -31,13 +22,22 @@ PG_VERSION="$(pg_lsclusters --no-header | awk 'NR==1 {print $1}')"
 [[ -n "$PG_VERSION" ]] || { echo "PostgreSQL cluster not found." >&2; exit 1; }
 CONF="/etc/postgresql/$PG_VERSION/main/postgresql.conf"
 HBA="/etc/postgresql/$PG_VERSION/main/pg_hba.conf"
-sed -i "s/^#*listen_addresses.*/listen_addresses = '$VM2_PRIVATE_IP'/" "$CONF"
 
-# Keep Unix-socket and loopback rules only. Remove inherited broad
-# remote host rules before installing the VM1-specific allow-list.
-HBA_TMP="$(mktemp)"
+# Remove active/commented copies and append one authoritative private-interface binding.
+sed -i -E '/^[[:space:]]*#?[[:space:]]*listen_addresses[[:space:]]*=/d' "$CONF"
+printf "\nlisten_addresses = '%s'\n" "$VM2_PRIVATE_IP" >> "$CONF"
+grep -Fqx "listen_addresses = '$VM2_PRIVATE_IP'" "$CONF"
+
+# Keep Unix-socket and loopback rules only. Drop remote rules and included
+# fragments that could otherwise re-introduce a broad remote allow-list.
+HBA_TMP="$(mktemp "${HBA}.XXXXXX")"
+cleanup() {
+  if [[ -n "$HBA_TMP" ]]; then rm -f -- "$HBA_TMP"; fi
+}
+trap cleanup EXIT
 awk '
   /^[[:space:]]*#/ || NF == 0 { print; next }
+  $1 == "include" || $1 == "include_if_exists" || $1 == "include_dir" { next }
   $1 == "host" || $1 == "hostssl" || $1 == "hostnossl" ||
   $1 == "hostgssenc" || $1 == "hostnogssenc" {
     if ($4 == "127.0.0.1/32" || $4 == "::1/128") print
@@ -51,8 +51,10 @@ cat >> "$HBA_TMP" <<EOF
 host    $DB_NAME    $APP_USER       $VM1_PRIVATE_IP/32    scram-sha-256
 host    $DB_NAME    $MIGRATOR_USER  $VM1_PRIVATE_IP/32    scram-sha-256
 EOF
-install -o postgres -g postgres -m 640 "$HBA_TMP" "$HBA"
-rm -f "$HBA_TMP"
+chown postgres:postgres "$HBA_TMP"
+chmod 640 "$HBA_TMP"
+mv -f -- "$HBA_TMP" "$HBA"
+HBA_TMP=""
 
 sudo -u postgres psql --set=ON_ERROR_STOP=1 <<SQL
 DO \$\$
