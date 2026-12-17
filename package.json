@@ -15,12 +15,6 @@
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@types/bcryptjs": "^2.4.6",
-    "@types/cookie-parser": "^1.4.10",
-    "@types/express": "^5.0.6",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^26.6.12",
-    "@types/pg": "^8.23.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
@@ -31,9 +25,16 @@
     "firebase-admin": "^14.6.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
-  },
-  "devDependencies": {}
+  }
 }

@@ -112,10 +112,35 @@ jobs:
         run: bash -n scripts/*.sh infra/postgres/*.sh infra/ufw/*.sh
       - name: Frontend production build
         run: npm run build
+      - name: Backend production health smoke test
+        run: |
+          NODE_ENV=production PORT=3100 ./node_modules/.bin/tsx server.ts >/tmp/minihost-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill -TERM "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3100/api/health/live >/dev/null; then break; fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then cat /tmp/minihost-server.log; exit 1; fi
+            sleep 1
+          done
+          curl --fail --show-error http://127.0.0.1:3100/api/health/ready
       - name: Backend Docker build
         run: docker build -f Dockerfile.backend -t minihost-backend:ci .
       - name: Frontend Docker build
         run: docker build -f Dockerfile.frontend -t minihost-frontend:ci .
+      - name: Frontend container smoke test
+        run: |
+          docker run -d --name minihost-frontend-smoke --add-host backend:127.0.0.1 \
+            --tmpfs /run:rw,uid=101,gid=101 \
+            --tmpfs /var/cache/nginx:rw,uid=101,gid=101 \
+            --tmpfs /tmp:rw,uid=101,gid=101 \
+            -p 127.0.0.1:8088:8080 minihost-frontend:ci
+          trap 'docker rm -f minihost-frontend-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8088/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --show-error http://127.0.0.1:8088/maintenance
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8088/does-not-exist)" = "404"
       - name: Compose configuration checks
         run: |
           touch .env

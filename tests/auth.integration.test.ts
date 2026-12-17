@@ -8,6 +8,7 @@ import { db, pool } from "../src/db/index.ts";
 import { users } from "../src/db/schema.ts";
 import { authRouter } from "../src/routes/authRoutes.ts";
 import { adminRouter } from "../src/routes/adminRoutes.ts";
+import { createProjectRouter } from "../src/routes/projectRoutes.ts";
 
 after(async () => {
   await pool.end();
@@ -18,12 +19,14 @@ test("local authentication, profile updates and admin escalation protection", as
   process.env.NODE_ENV = "test";
 
   const email = `integration-${crypto.randomUUID()}@example.test`;
+  const secondEmail = `integration-owner-${crypto.randomUUID()}@example.test`;
   const password = "integration-password-123";
   const app = express();
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.use("/api/auth", authRouter);
   app.use("/api/admin", adminRouter);
+  app.use("/api/projects", createProjectRouter());
 
   const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -32,6 +35,7 @@ test("local authentication, profile updates and admin escalation protection", as
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   let cookie = "";
+  let secondCookie = "";
   try {
     const registration = await fetch(`${baseUrl}/api/auth/register`, {
       method: "POST",
@@ -51,6 +55,16 @@ test("local authentication, profile updates and admin escalation protection", as
     assert.ok(setCookie);
     cookie = setCookie.split(";")[0];
 
+    const secondRegistration = await fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: secondEmail, displayName: "Second User", password })
+    });
+    assert.equal(secondRegistration.status, 201);
+    const secondSetCookie = secondRegistration.headers.get("set-cookie");
+    assert.ok(secondSetCookie);
+    secondCookie = secondSetCookie.split(";")[0];
+
     const duplicate = await fetch(`${baseUrl}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -63,6 +77,65 @@ test("local authentication, profile updates and admin escalation protection", as
     });
     assert.equal(me.status, 200);
     assert.equal((await me.json()).email, email);
+
+    const createdProjectResponse = await fetch(`${baseUrl}/api/projects`, {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ name: "Integration Website", description: "Ownership test" })
+    });
+    assert.equal(createdProjectResponse.status, 201);
+    const createdProject = await createdProjectResponse.json();
+
+    const ownerList = await fetch(`${baseUrl}/api/projects`, { headers: { Cookie: cookie } });
+    assert.equal(ownerList.status, 200);
+    assert.equal((await ownerList.json()).length, 1);
+
+    const otherUserList = await fetch(`${baseUrl}/api/projects`, { headers: { Cookie: secondCookie } });
+    assert.equal(otherUserList.status, 200);
+    assert.equal((await otherUserList.json()).length, 0);
+
+    const otherUserRead = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
+      headers: { Cookie: secondCookie }
+    });
+    assert.equal(otherUserRead.status, 404);
+
+    const otherUserUpdate = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
+      method: "PUT",
+      headers: {
+        Cookie: secondCookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ name: "Unauthorized Rename", description: null })
+    });
+    assert.equal(otherUserUpdate.status, 404);
+
+    const ownerUpdate = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
+      method: "PUT",
+      headers: {
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Requested-With": "MiniHost"
+      },
+      body: JSON.stringify({ name: "Updated Integration Website", description: "Owner update" })
+    });
+    assert.equal(ownerUpdate.status, 200);
+
+    const otherUserDelete = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
+      method: "DELETE",
+      headers: { Cookie: secondCookie, "X-Requested-With": "MiniHost" }
+    });
+    assert.equal(otherUserDelete.status, 404);
+
+    const ownerDelete = await fetch(`${baseUrl}/api/projects/${createdProject.id}`, {
+      method: "DELETE",
+      headers: { Cookie: cookie, "X-Requested-With": "MiniHost" }
+    });
+    assert.equal(ownerDelete.status, 204);
 
     const profile = await fetch(`${baseUrl}/api/auth/me`, {
       method: "PATCH",
@@ -108,5 +181,6 @@ test("local authentication, profile updates and admin escalation protection", as
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     await db.delete(users).where(eq(users.email, email));
+    await db.delete(users).where(eq(users.email, secondEmail));
   }
 });
