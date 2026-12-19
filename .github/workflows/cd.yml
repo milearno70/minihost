@@ -33,11 +33,16 @@ jobs:
           DEPLOY_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -Eeuo pipefail
-          test -n "$DEPLOY_HOST"
-          test -n "$DEPLOY_USER"
-          test -n "$DEPLOY_SSH_KEY"
-          test -n "$DEPLOY_KNOWN_HOSTS"
-          test -n "$DEPLOY_COMMIT"
+          missing=()
+          [[ -n "$DEPLOY_HOST" ]] || missing+=("DEPLOY_HOST")
+          [[ -n "$DEPLOY_USER" ]] || missing+=("DEPLOY_USER")
+          [[ -n "$DEPLOY_SSH_KEY" ]] || missing+=("DEPLOY_SSH_KEY")
+          [[ -n "$DEPLOY_KNOWN_HOSTS" ]] || missing+=("DEPLOY_KNOWN_HOSTS")
+          [[ -n "$DEPLOY_COMMIT" ]] || missing+=("DEPLOY_COMMIT")
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing GitHub Actions secrets/values: %s. Configure them in Settings > Secrets and variables > Actions. See docs/DEVOPS_GUIDE.md.\n' "${missing[*]}"
+            exit 1
+          fi
           install -d -m 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/minihost_deploy
           chmod 600 ~/.ssh/minihost_deploy
