@@ -1,6 +1,6 @@
 # MiniHost
 
-MiniHost is a full-stack mini hosting platform where users can create website projects, upload/edit HTML/CSS/JS, C# (.NET), and SQL files, publish live previews under `/sites/:subdomain/`, and manage platform operations from an integrated Admin Dashboard at `/admin`.
+MiniHost is a full-stack mini hosting platform where users can create website projects, upload/edit HTML/CSS/JS and SQL files, publish live previews under `/sites/:subdomain/`, and manage platform operations from an integrated Admin Dashboard at `/admin`. C# files are accepted for a limited syntax-based preview; MiniHost does not compile or execute arbitrary .NET programs.
 
 ## Architecture & Stack
 
