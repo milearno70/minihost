@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "${APP_DIR:-/opt/minihost}"
-BRANCH="${DEPLOY_BRANCH:-feature/minihost-completion}"
+BRANCH="${DEPLOY_BRANCH:-main}"
 COMMIT="${DEPLOY_COMMIT:-}"
 STATE_FILE="${DEPLOY_STATE_FILE:-.previous-good-commit}"
 
