@@ -18,7 +18,7 @@ Clone the repository to the path used by the systemd backup service:
 ```bash
 sudo git clone https://github.com/milearno70/minihost.git /opt/minihost
 sudo chown -R "$USER":"$USER" /opt/minihost
-cd /opt/minihost && git checkout feature/minihost-completion
+cd /opt/minihost && git checkout main
 export SQL_PASSWORD="$(openssl rand -hex 32)"
 export SQL_ADMIN_PASSWORD="$(openssl rand -hex 32)"
 sudo --preserve-env=SQL_PASSWORD,SQL_ADMIN_PASSWORD bash infra/postgres/configure-vm2.sh <VM2_PRIVATE_IP> <VM1_PRIVATE_IP>
@@ -31,7 +31,7 @@ Run on VM1:
 ```bash
 sudo git clone https://github.com/milearno70/minihost.git /opt/minihost
 sudo chown -R "$USER":"$USER" /opt/minihost
-cd /opt/minihost && git checkout feature/minihost-completion
+cd /opt/minihost && git checkout main
 sudo bash scripts/install-docker-ubuntu.sh
 sudo bash infra/ufw/configure-vm1.sh 22
 ```
@@ -100,10 +100,10 @@ sudo -u postgres /opt/minihost/scripts/restore-postgres.sh /var/backups/minihost
 ```
 
 ## GitHub CI/CD
-CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_PORT, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS. Docker group membership is root-equivalent; protect the branch and deployment key.
+CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS, plus the optional DEPLOY_PORT variable. Add them under Settings → Secrets and variables → Actions. DEPLOY_HOST is the reachable SSH host/IP of VM1; DEPLOY_USER is the SSH account; DEPLOY_SSH_KEY is its private key (matching a public key in that account's authorized_keys); DEPLOY_KNOWN_HOSTS is the verified host-key line for that host and port, obtained and checked out-of-band (do not blindly trust ssh-keyscan output). DEPLOY_PORT defaults to 22. The previous failed deployment was caused by these required values being empty in the Actions environment. Configure them before expecting CD to work. Docker group membership is root-equivalent; protect the branch and deployment key.
 
 ## Deployment and rollback
-scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back application code, first confirm the current database schema remains backward-compatible with the previous application version. The rollback script now verifies the recorded target is contained in the configured remote branch before switching. For a VM deployed from main, run ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh; for a VM still deployed from the feature branch, run DEPLOY_BRANCH=feature/minihost-completion ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh. Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
+scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back application code, first confirm the current database schema remains backward-compatible with the previous application version. The rollback script now verifies the recorded target is contained in the configured remote branch before switching. For a VM deployed from main, run ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh;  Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
 
 ## Remaining external verification
 Repository commits cannot configure VM NICs, run UFW on your machines, create Cloudflare DNS records, install certificates, configure GitHub secrets or prove public HTTPS. Complete those operations on the actual infrastructure and verify from outside the network. No VM IP, domain or successful deployment is assumed.
