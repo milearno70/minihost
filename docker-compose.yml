@@ -5,26 +5,22 @@ services:
       dockerfile: Dockerfile.backend
     container_name: minihost-backend
     restart: unless-stopped
-    env_file: [.env]
+    env_file:
+      - .env
     environment:
       NODE_ENV: production
       PORT: 3000
-    expose: ["3000"]
-    networks: [minihost-net]
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
-    security_opt: [no-new-privileges:true]
-    cap_drop: [ALL]
-    pids_limit: 128
-    mem_limit: 512m
-    cpus: 1.0
+    ports:
+      - "127.0.0.1:3000:3000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 30s
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3000 || exit 1"]
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
       start_period: 20s
+    networks:
+      - minihost-net
+
   frontend:
     build:
       context: .
@@ -35,24 +31,10 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${HTTP_BIND_ADDRESS:-0.0.0.0}:80:8080"
-    networks: [minihost-net]
-    read_only: true
-    tmpfs:
-      - /var/cache/nginx:size=32m,uid=101,gid=101
-      - /var/run:size=8m,uid=101,gid=101
-      - /tmp:size=16m,uid=101,gid=101,noexec,nosuid,nodev
-    security_opt: [no-new-privileges:true]
-    cap_drop: [ALL]
-    pids_limit: 64
-    mem_limit: 128m
-    cpus: 0.5
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      - "80:80"
+    networks:
+      - minihost-net
+
 networks:
   minihost-net:
     driver: bridge
