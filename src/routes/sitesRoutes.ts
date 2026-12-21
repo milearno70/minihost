@@ -36,7 +36,10 @@ sitesRouter.get("/:subdomain/{*filepath}", (req: Request, res: Response) => {
 
   const rawPathParam = req.params.filepath;
   const joinedPath = Array.isArray(rawPathParam) ? rawPathParam.join("/") : rawPathParam || "";
-  const requestedPath = joinedPath.replace(/^\/+/, "");
+  let requestedPath = joinedPath.replace(/^\/+/, "");
+  if (requestedPath && req.path.endsWith("/") && !requestedPath.endsWith("/")) {
+    requestedPath += "/";
+  }
 
   void serveSiteRequest(subdomain, requestedPath, res);
 });
