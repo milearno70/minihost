@@ -17,7 +17,7 @@ test("site file paths normalize safe root paths and supported MIME types", () =>
   });
   assert.deepEqual(normalizeSiteFilePath("assets/app.js"), {
     path: "assets/app.js",
-    mimeType: "application/javascript; charset=utf-8"
+    mimeType: "text/javascript; charset=utf-8"
   });
 });
 
