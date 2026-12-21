@@ -40,7 +40,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   const secondSubdomain = `preview-other-${suffix}`;
   const standaloneSubdomain = `preview-single-${suffix}`;
   const [firstProject] = await db.insert(projects).values({
-    ownerId,
+    ownerId: user.id,
     name: "Rendered HTML preview",
     subdomain: firstSubdomain,
     status: "Live",
@@ -48,7 +48,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
     expiresAt: new Date(Date.now() + 60 * 60 * 1000)
   }).returning({ id: projects.id });
   const [secondProject] = await db.insert(projects).values({
-    ownerId,
+    ownerId: user.id,
     name: "Isolated project",
     subdomain: secondSubdomain,
     status: "Live",
@@ -56,7 +56,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
     expiresAt: new Date(Date.now() + 60 * 60 * 1000)
   }).returning({ id: projects.id });
   const [standaloneProject] = await db.insert(projects).values({
-    ownerId,
+    ownerId: user.id,
     name: "Standalone HTML upload",
     subdomain: standaloneSubdomain,
     status: "Live",
