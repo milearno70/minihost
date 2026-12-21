@@ -17,14 +17,14 @@ test("site file paths normalize safe root paths and supported MIME types", () =>
   });
   assert.deepEqual(normalizeSiteFilePath("assets/app.js"), {
     path: "assets/app.js",
-    mimeType: "text/javascript; charset=utf-8"
+    mimeType: "application/javascript; charset=utf-8"
   });
 });
 
 test("static preview paths resolve browser MIME types for frontend assets", () => {
   assert.equal(normalizeSiteFilePath("index.html")?.mimeType, "text/html; charset=utf-8");
   assert.equal(normalizeSiteFilePath("styles/site.css")?.mimeType, "text/css; charset=utf-8");
-  assert.equal(normalizeSiteFilePath("scripts/app.js")?.mimeType, "text/javascript; charset=utf-8");
+  assert.equal(normalizeSiteFilePath("scripts/app.js")?.mimeType, "application/javascript; charset=utf-8");
   assert.equal(normalizeSiteFilePath("assets/logo.png")?.mimeType, "image/png");
   assert.equal(normalizeSiteFilePath("assets/photo.jpeg")?.mimeType, "image/jpeg");
   assert.equal(normalizeSiteFilePath("assets/site.svg")?.mimeType, "image/svg+xml");
