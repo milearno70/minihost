@@ -14,6 +14,7 @@ export interface SnapshotFile {
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES_PER_SITE = 100;
 const MAX_SITE_BYTES = 5 * 1024 * 1024;
+export const BINARY_CONTENT_PREFIX = "__MINIHOST_BASE64_V1__:";
 
 export const HOSTING_DURATIONS = ["1h", "24h", "3d", "7d", "30d", "never"] as const;
 export type HostingDuration = (typeof HOSTING_DURATIONS)[number];
@@ -44,18 +45,32 @@ const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".htm": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".ts": "text/plain; charset=utf-8",
-  ".tsx": "text/plain; charset=utf-8",
-  ".jsx": "text/plain; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".eot": "application/vnd.ms-fontobject",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
   ".md": "text/markdown; charset=utf-8",
   ".sql": "text/plain; charset=utf-8",
-  ".cs": "text/x-csharp; charset=utf-8",
+  ".ts": "text/plain; charset=utf-8",
+  ".tsx": "text/plain; charset=utf-8",
+  ".jsx": "text/plain; charset=utf-8",
+  ".cs": "text/plain; charset=utf-8",
   ".csproj": "application/xml; charset=utf-8",
   ".cshtml": "text/html; charset=utf-8",
   ".razor": "text/html; charset=utf-8",
@@ -96,12 +111,13 @@ export function normalizeSiteFilePath(rawPath: string): { path: string; mimeType
   }
 
   const normalized = segments.join("/");
-  const dotIndex = normalized.lastIndexOf(".");
+  const fileName = segments[segments.length - 1]!;
+  const dotIndex = fileName.lastIndexOf(".");
   if (dotIndex <= 0) {
     return null;
   }
 
-  const ext = normalized.slice(dotIndex).toLowerCase();
+  const ext = fileName.slice(dotIndex).toLowerCase();
   const mimeType = MIME_TYPES[ext];
   if (!mimeType) {
     return null;
@@ -197,7 +213,16 @@ export async function upsertSiteFile(
     };
   }
 
-  const sizeBytes = Buffer.byteLength(content, "utf8");
+  const isBinary = content.startsWith(BINARY_CONTENT_PREFIX);
+  const encodedPayload = isBinary ? content.slice(BINARY_CONTENT_PREFIX.length) : "";
+  const binaryBuffer = isBinary ? Buffer.from(encodedPayload, "base64") : null;
+  if (isBinary && (
+    !encodedPayload
+    || binaryBuffer!.toString("base64").replace(/=+$/g, "") !== encodedPayload.replace(/=+$/g, "")
+  )) {
+    return { status: 400, error: "Invalid base64 asset content." };
+  }
+  const sizeBytes = isBinary ? binaryBuffer!.byteLength : Buffer.byteLength(content, "utf8");
   if (sizeBytes > MAX_FILE_BYTES) {
     return { status: 400, error: "File size cannot exceed 512 KB." };
   }
