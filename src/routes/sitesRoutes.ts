@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { getLiveSnapshotBySubdomain } from "../db/files.ts";
+import { BINARY_CONTENT_PREFIX, getLiveSnapshotBySubdomain, normalizeSiteFilePath } from "../db/files.ts";
 import { parseCSharpProject, renderCSharpPreviewHtml } from "../lib/csharpRunner.ts";
 
 const SUBDOMAIN_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -36,7 +36,10 @@ sitesRouter.get("/:subdomain/{*filepath}", (req: Request, res: Response) => {
 
   const rawPathParam = req.params.filepath;
   const joinedPath = Array.isArray(rawPathParam) ? rawPathParam.join("/") : rawPathParam || "";
-  const requestedPath = joinedPath.replace(/^\/+/, "");
+  let requestedPath = joinedPath.replace(/^\/+/, "");
+  if (requestedPath && req.path.endsWith("/") && !requestedPath.endsWith("/")) {
+    requestedPath += "/";
+  }
 
   void serveSiteRequest(subdomain, requestedPath, res);
 });
@@ -81,6 +84,41 @@ function renderExpiredSiteHtml(projectName: string, expiresAt: Date): string {
 </html>`;
 }
 
+function getDefaultHtmlPath(files: Array<{ path: string }>): string | undefined {
+  const htmlFiles = files
+    .filter((file) => /\.(html|htm)$/i.test(file.path))
+    .map((file) => file.path)
+    .sort((left, right) => left.localeCompare(right));
+  return htmlFiles.find((filePath) => filePath.toLowerCase() === "index.html")
+    ?? htmlFiles.find((filePath) => filePath.toLowerCase() === "index.htm")
+    ?? htmlFiles.find((filePath) => !filePath.includes("/"))
+    ?? (htmlFiles.length === 1 ? htmlFiles[0] : undefined);
+}
+
+function pathHasFileExtension(requestedPath: string): boolean {
+  const finalSegment = requestedPath.split("/").filter(Boolean).at(-1) ?? "";
+  return new RegExp("^.+\\.[a-z0-9]{1,12}$", "i").test(finalSegment);
+}
+
+function sendSnapshotFile(res: Response, file: { path: string; content: string; mimeType: string }): void {
+  const normalized = normalizeSiteFilePath(file.path);
+  const mimeType = normalized?.mimeType ?? "text/plain; charset=utf-8";
+  setSandboxHeaders(res);
+  res.setHeader("Content-Type", mimeType);
+  res.setHeader("Content-Disposition", "inline");
+  if (file.content.startsWith(BINARY_CONTENT_PREFIX)) {
+    const encoded = file.content.slice(BINARY_CONTENT_PREFIX.length);
+    const buffer = Buffer.from(encoded, "base64");
+    if (!encoded || buffer.toString("base64").replace(/=+$/g, "") !== encoded.replace(/=+$/g, "")) {
+      res.status(500).type("text/plain").send("Stored asset is invalid.");
+      return;
+    }
+    res.status(200).end(buffer);
+    return;
+  }
+  res.status(200).send(file.content);
+}
+
 async function serveSiteRequest(subdomain: string, requestedPath: string, res: Response) {
   try {
     const snapshot = await getLiveSnapshotBySubdomain(subdomain);
@@ -96,7 +134,33 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
       return;
     }
 
-    const normalizedRel = requestedPath || "index.html";
+    const requestedEntry = requestedPath
+      ? (requestedPath.endsWith("/") ? requestedPath + "index.html" : requestedPath)
+      : "index.html";
+    const normalizedEntry = normalizeSiteFilePath(requestedEntry);
+    const routeSegments = requestedEntry.split("/");
+    const isSafeExtensionlessRoute = !pathHasFileExtension(requestedEntry)
+      && routeSegments.every((segment) =>
+        segment.length > 0
+        && segment !== "."
+        && segment !== ".."
+        && segment.trim() === segment
+        && /^[a-zA-Z0-9._ -]+$/.test(segment)
+      );
+    if (!normalizedEntry && !isSafeExtensionlessRoute) {
+      res.status(404).type("text/plain").send("File not found.");
+      return;
+    }
+    const directoryIndex = !normalizedEntry && isSafeExtensionlessRoute
+      ? snapshot.files.find((item) => item.path === requestedEntry + "/index.html")
+      : undefined;
+    let normalizedRel = normalizedEntry?.path ?? directoryIndex?.path ?? "index.html";
+    if (!requestedPath && !snapshot.files.some((item) => item.path === normalizedRel)) {
+      normalizedRel = getDefaultHtmlPath(snapshot.files) ?? normalizedRel;
+    }
+    if (isSafeExtensionlessRoute && !directoryIndex && !normalizedEntry) {
+      normalizedRel = getDefaultHtmlPath(snapshot.files) ?? normalizedRel;
+    }
 
     // Check C# Minimal API routes and static files when applicable
     const isCSharpRuntime = Boolean(snapshot.detectedRuntime?.startsWith("C#"));
@@ -118,9 +182,7 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
         (item) => item.path === normalizedRel || item.path === `wwwroot/${normalizedRel}`
       );
       if (staticMatch) {
-        setSandboxHeaders(res);
-        res.setHeader("Content-Type", staticMatch.mimeType);
-        res.status(200).send(staticMatch.content);
+        sendSnapshotFile(res, staticMatch);
         return;
       }
 
@@ -142,7 +204,7 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
       return;
     }
 
-    const file = snapshot.files.find((item) => item.path === normalizedRel);
+    let file = snapshot.files.find((item) => item.path === normalizedRel);
     if (!file) {
       if (!requestedPath) {
         const parsed = parseCSharpProject(snapshot.files);
@@ -162,9 +224,7 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
       return;
     }
 
-    setSandboxHeaders(res);
-    res.setHeader("Content-Type", file.mimeType);
-    res.status(200).send(file.content);
+    sendSnapshotFile(res, file);
   } catch (error) {
     console.error("Error serving live website:", error);
     res.status(500).type("text/plain").send("Unable to serve hosted website.");
