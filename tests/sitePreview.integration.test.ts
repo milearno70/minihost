@@ -162,7 +162,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   assert.equal(traversalResponse.status, 404);
 
   const standaloneResponse = await fetch(`${baseUrl}/sites/${standaloneSubdomain}/`);
-  assert.match(standaloneResponse.headers.get("content-type") ?? "", /^text\\/html(?:;|$)/);
+  assert.match(standaloneResponse.headers.get("content-type") ?? "", /^text\/html(?:;|$)/);
   assert.match(await standaloneResponse.text(), /Standalone HTML file/);
 
   const isolatedResponse = await fetch(`${baseUrl}/sites/${secondSubdomain}/`);
