@@ -2,6 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { eq } from "drizzle-orm";
 import type { Server } from "node:http";
 import { db, pool } from "../src/db/index.ts";
 import { deployments, projects, users } from "../src/db/schema.ts";
@@ -19,8 +20,8 @@ after(async () => {
     });
   }
   if (ownerId !== undefined) {
-    await db.delete(projects).where((await import("drizzle-orm")).eq(projects.ownerId, ownerId));
-    await db.delete(users).where((await import("drizzle-orm")).eq(users.id, ownerId));
+    await db.delete(projects).where(eq(projects.ownerId, ownerId));
+    await db.delete(users).where(eq(users.id, ownerId));
   }
   await pool.end();
 });
@@ -37,6 +38,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
 
   const firstSubdomain = `preview-${suffix}`;
   const secondSubdomain = `preview-other-${suffix}`;
+  const standaloneSubdomain = `preview-single-${suffix}`;
   const [firstProject] = await db.insert(projects).values({
     ownerId,
     name: "Rendered HTML preview",
@@ -53,8 +55,17 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
     detectedRuntime: "Static HTML/CSS/JS",
     expiresAt: new Date(Date.now() + 60 * 60 * 1000)
   }).returning({ id: projects.id });
+  const [standaloneProject] = await db.insert(projects).values({
+    ownerId,
+    name: "Standalone HTML upload",
+    subdomain: standaloneSubdomain,
+    status: "Live",
+    detectedRuntime: "Static HTML/CSS/JS",
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+  }).returning({ id: projects.id });
   assert.ok(firstProject);
   assert.ok(secondProject);
+  assert.ok(standaloneProject);
 
   const imageBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   const firstFiles = [
@@ -66,6 +77,9 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   ];
   const secondFiles = [
     { path: "index.html", content: "<h1>Second isolated website</h1>", mimeType: "text/plain" }
+  ];
+  const standaloneFiles = [
+    { path: "welcome.html", content: "<h1>Standalone HTML file</h1>", mimeType: "text/plain" }
   ];
 
   await db.insert(deployments).values([
@@ -86,6 +100,15 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
       fileCount: secondFiles.length,
       totalBytes: 50,
       snapshotJson: JSON.stringify(secondFiles)
+    },
+    {
+      projectId: standaloneProject.id,
+      version: 1,
+      status: "Live",
+      url: `/sites/${standaloneSubdomain}/`,
+      fileCount: standaloneFiles.length,
+      totalBytes: 50,
+      snapshotJson: JSON.stringify(standaloneFiles)
     }
   ]);
 
@@ -131,6 +154,10 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   assert.equal(missingResponse.status, 404);
   const traversalResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/%2e%2e%2findex.html`);
   assert.equal(traversalResponse.status, 404);
+
+  const standaloneResponse = await fetch(`${baseUrl}/sites/${standaloneSubdomain}/`);
+  assert.match(standaloneResponse.headers.get("content-type") ?? "", /^text\\/html(?:;|$)/);
+  assert.match(await standaloneResponse.text(), /Standalone HTML file/);
 
   const isolatedResponse = await fetch(`${baseUrl}/sites/${secondSubdomain}/`);
   assert.match(await isolatedResponse.text(), /Second isolated website/);
