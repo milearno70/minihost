@@ -1,12 +1,14 @@
 import { isIP } from "node:net";
 
-export function isRfc1918Ipv4(value: string): boolean {
+export function isPrivateDatabaseIpv4(value: string): boolean {
   if (isIP(value) !== 4) return false;
   const octets = value.split(".").map(Number);
   const [first, second] = octets;
   return first === 10
     || (first === 172 && second !== undefined && second >= 16 && second <= 31)
-    || (first === 192 && second === 168);
+    || (first === 192 && second === 168)
+    // Tailscale uses the shared CGNAT range 100.64.0.0/10.
+    || (first === 100 && second !== undefined && second >= 64 && second <= 127);
 }
 
 export function validateProductionConfig(env: NodeJS.ProcessEnv = process.env): void {
@@ -17,8 +19,8 @@ export function validateProductionConfig(env: NodeJS.ProcessEnv = process.env): 
   }
 
   const sqlHost = env.SQL_HOST!.trim();
-  if (!isRfc1918Ipv4(sqlHost)) {
-    throw new Error("Production SQL_HOST must be VM2's RFC1918 private IPv4 address.");
+  if (!isPrivateDatabaseIpv4(sqlHost)) {
+    throw new Error("Production SQL_HOST must be VM2's RFC1918 or Tailscale IPv4 address.");
   }
 
   if (Buffer.byteLength(env.JWT_SECRET!.trim(), "utf8") < 32) {
