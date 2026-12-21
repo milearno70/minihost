@@ -209,7 +209,7 @@ export async function upsertSiteFile(
     return {
       status: 400,
       error:
-        "Invalid file path or extension. Supported: .html, .css, .js, .ts, .json, .cs, .csproj, .sln, .resx, .xaml, .config, .sql, .py, .java, .md, .txt."
+        "Invalid file path or extension. Upload a supported web asset or source file."
     };
   }
 
