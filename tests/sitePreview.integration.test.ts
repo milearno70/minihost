@@ -137,7 +137,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   assert.match(await cssResponse.text(), /rgb\(1, 2, 3\)/);
 
   const jsResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/app.js`);
-  assert.match(jsResponse.headers.get("content-type") ?? "", /^text\/javascript(?:;|$)/);
+  assert.match(jsResponse.headers.get("content-type") ?? "", /^application\/javascript(?:;|$)/);
   assert.match(await jsResponse.text(), /dataset\.preview/);
 
   const imageResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/assets/logo.png`);
