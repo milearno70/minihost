@@ -1,8 +1,9 @@
 # MiniHost production deployment — two Ubuntu VMs
 
 ## Architecture and network contract
-- Browser -> Cloudflare DNS/proxy -> VM1 public IP -> Nginx -> backend -> VM2 private IP:5432.
-- VM1 runs Docker Compose: backend TCP 3000 (internal Docker network only), frontend/Nginx TCP 8080 (host TCP 80), optional TLS Nginx TCP 8443 (host TCP 443).
+- Browser -> Cloudflare DNS/Tunnel -> cloudflared on VM1 -> loopback Nginx host TCP 80 -> backend -> VM2 private IP:5432.
+- Recommended NAT-friendly mode: Nginx listens on container TCP 8080, published as VM1 loopback TCP 80; cloudflared connects to http://127.0.0.1:80. The backend is published only on loopback TCP 3000 for local health checks; it is not directly exposed to the Internet.
+- Optional direct-origin mode: publish Nginx on VM1 TCP 80/443 (set HTTP_BIND_ADDRESS=0.0.0.0), use the TLS Compose override and a valid origin certificate. Do not combine this direct-origin mode with the Tunnel-only loopback assumptions.
 - VM2 runs PostgreSQL natively on TCP 5432. No PostgreSQL container exists in the VM1 production Compose file.
 - GitHub Actions validates source; CD deploys approved commits from main when secrets are configured.
 
@@ -37,7 +38,7 @@ sudo bash infra/ufw/configure-vm1.sh 22
 ```
 If SSH uses another port, pass that port to configure-vm1.sh. Verify SSH access from a second terminal before closing the current session.
 
-Create /opt/minihost/.env with mode 0600 from .env.example. Set NODE_ENV=production, PORT=3000, SQL_HOST=<VM2_PRIVATE_IP> (RFC1918 private IPv4 only; never localhost or a public address), SQL_PORT=5432, SQL_USER=minihost_app, SQL_PASSWORD=<runtime password>, SQL_DB_NAME=minihost, JWT_SECRET=$(openssl rand -hex 32), ADMIN_EMAIL=<initial admin email>, HTTP_BIND_ADDRESS and Firebase settings if needed. The runtime .env must not contain SQL_ADMIN_PASSWORD or ADMIN_INITIAL_PASSWORD. The backend refuses to start if SQL_HOST is not RFC1918 IPv4, JWT_SECRET is shorter than 32 UTF-8 bytes, or ADMIN_EMAIL is missing/invalid. Setting ADMIN_EMAIL disables the first-verified-user admin bootstrap path; run the one-off seed to create the administrator before opening the service to users.
+Create /opt/minihost/.env with mode 0600 from .env.example. Set NODE_ENV=production, PORT=3000, SQL_HOST=<VM2_PRIVATE_IP> (RFC1918 private IPv4 only; never localhost or a public address), SQL_PORT=5432, SQL_USER=minihost_app, SQL_PASSWORD=<runtime password>, SQL_DB_NAME=minihost, JWT_SECRET=$(openssl rand -hex 32), ADMIN_EMAIL=<initial admin email>. Keep HTTP_BIND_ADDRESS=127.0.0.1 for Cloudflare Tunnel. Set it to 0.0.0.0 only for the separately configured direct-origin mode. The runtime .env must not contain SQL_ADMIN_PASSWORD or ADMIN_INITIAL_PASSWORD. The backend refuses to start if SQL_HOST is not RFC1918 IPv4, JWT_SECRET is shorter than 32 UTF-8 bytes, or ADMIN_EMAIL is missing/invalid. Setting ADMIN_EMAIL disables the first-verified-user admin bootstrap path; run the one-off seed to create the administrator before opening the service to users.
 
 Create /opt/minihost/.env.migrations with mode 0600 from .env.migrations.example. Set SQL_ADMIN_USER=minihost_migrator and SQL_ADMIN_PASSWORD=<migration password>. This file is sourced only by the migration script and is not injected into the long-running backend container.
 
@@ -61,25 +62,20 @@ run-db-seed.sh prompts for the initial admin password without echoing it; it pas
 Firebase client configuration in the frontend is public configuration; Firebase Admin credentials are private. Prefer attaching a VM service identity with the minimum Firebase Authentication permissions so Application Default Credentials work without a key file.
 If a service-account JSON file is unavoidable, store it outside the repository (for example /etc/minihost/firebase-admin.json). The backend runs as UID 1000, so make the file readable only by that container identity: sudo chown 1000:1000 /etc/minihost/firebase-admin.json && sudo chmod 0600 /etc/minihost/firebase-admin.json. In .env set COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml and FIREBASE_ADMIN_CREDENTIALS_FILE=/etc/minihost/firebase-admin.json. The override mounts the file read-only at /run/secrets/firebase-admin.json and sets GOOGLE_APPLICATION_CREDENTIALS inside the backend. If you also enable TLS, include docker-compose.tls.yml in COMPOSE_FILE as well. Never copy the key into frontend assets, Docker build context, or Git.
 
-## Cloudflare and HTTPS
-Create this Cloudflare DNS record using real values:
-- Type: A
-- Name: <APP_HOSTNAME> (use @ for the zone apex or the chosen subdomain label)
-- IPv4 target: VM1_PUBLIC_IP
-- Proxy status: Proxied (orange cloud)
-- TTL: Auto
+## Cloudflare DNS, Tunnel and HTTPS
 
-Use Full (strict) only after a valid Cloudflare Origin CA or publicly trusted certificate and private key are installed on VM1 under infra/certs/ with restrictive permissions. Replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, then activate the TLS profile. Set the origin certificate and key owner to Nginx UID 101 with mode 0600 so the non-root frontend container can read them. The maintenance page is available at /maintenance:
-```bash
-# TLS only:
-# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
-# TLS plus Firebase Admin key:
-# COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml:docker-compose.firebase.yml
-docker compose config --quiet
-docker compose up -d --build
-curl -I https://<APP_DOMAIN>
-```
-The TLS profile redirects HTTP to HTTPS and terminates origin TLS in Nginx. Do not enable Cloudflare Full (strict) before the certificate is installed and tested. After Cloudflare proxying is enabled and tested, run sudo bash infra/ufw/restrict-origin-to-cloudflare.sh on VM1. It downloads and validates Cloudflare's current IPv4/IPv6 ranges, removes broad HTTP/HTTPS ingress rules, and permits ports 80/443 only from Cloudflare. Keep trusted SSH access. VM2 port 5432 remains private and is allowed only from VM1.
+Recommended for VirtualBox/NAT: use Cloudflare Tunnel. It does not require a public VM1 address, router port forwarding, or inbound public HTTP/HTTPS firewall rules.
+
+1. Add the domain to Cloudflare and make sure its zone is Active. A FreeDNS hostname is not automatically a Cloudflare-managed zone; the hostname must be under a domain whose DNS is managed by this Cloudflare account.
+2. In Cloudflare Zero Trust, create a Cloudflare Tunnel named minihost-production and choose the Linux/Ubuntu connector instructions.
+3. Install cloudflared on VM1 using the command shown by the Cloudflare dashboard. Install the tunnel service with the token provided by that dashboard; keep the token secret and never commit it.
+4. Add a Published application route: hostname <APP_HOSTNAME>, service type HTTP, service URL http://127.0.0.1:80.
+5. Keep HTTP_BIND_ADDRESS=127.0.0.1 and use the default docker-compose.yml profile. Cloudflare terminates public HTTPS and sends traffic through the outbound tunnel to local Nginx. Do not enable docker-compose.tls.yml for this Tunnel-only route.
+6. Confirm the tunnel is Healthy, then test https://<APP_HOSTNAME>, /api/health/ready and a published preview. Cloudflare creates/updates the required DNS route for the tunnel.
+
+Direct-origin alternative (only if deliberately using a public VM1 IP): set HTTP_BIND_ADDRESS=0.0.0.0, configure a Cloudflare proxied A record to the real VM1 public IP, install a valid Cloudflare Origin CA or publicly trusted certificate under infra/certs/, replace YOUR_DOMAIN in infra/nginx/default-ssl.conf, and activate docker-compose.tls.yml. The TLS override publishes host TCP 443 to Nginx container TCP 8443; the base profile continues to publish host TCP 80 to container TCP 8080 for HTTPS redirection. Use Cloudflare Full (strict) only after origin TLS is verified. After direct-origin proxying is enabled and tested, run sudo bash infra/ufw/restrict-origin-to-cloudflare.sh on VM1. Keep trusted SSH access. VM2 port 5432 remains private and is allowed only from VM1.
+
+The maintenance page is available at /maintenance. If Firebase Admin key and direct-origin TLS are both required, set COMPOSE_FILE=docker-compose.yml:docker-compose.firebase.yml:docker-compose.tls.yml.
 
 ## PostgreSQL backups and restoration on VM2
 Create /etc/minihost/backup.env with BACKUP_DIR=/var/backups/minihost and RETENTION_DAYS=14. Use peer authentication for the postgres OS user, or configure PGPASSFILE accessible only to postgres. Set owner postgres:postgres and mode 0600.
@@ -100,7 +96,7 @@ sudo -u postgres /opt/minihost/scripts/restore-postgres.sh /var/backups/minihost
 ```
 
 ## GitHub CI/CD
-CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD deploys main pushes or manual dispatch. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS, plus the optional DEPLOY_PORT variable. Add them under Settings → Secrets and variables → Actions. DEPLOY_HOST is the reachable SSH host/IP of VM1; DEPLOY_USER is the SSH account; DEPLOY_SSH_KEY is its private key (matching a public key in that account's authorized_keys); DEPLOY_KNOWN_HOSTS is the verified host-key line for that host and port, obtained and checked out-of-band (do not blindly trust ssh-keyscan output). DEPLOY_PORT defaults to 22. The previous failed deployment was caused by these required values being empty in the Actions environment. Configure them before expecting CD to work. Docker group membership is root-equivalent; protect the branch and deployment key.
+CI installs dependencies; provisions PostgreSQL roles; applies migrations; checks repeatable seed; creates, verifies and restores a backup; runs TypeScript and ESLint; exercises authentication, authorization, CSRF, path validation, file count and byte quotas under concurrent uploads; validates infrastructure IPv4 input; builds frontend and Docker images; checks Compose profiles; smoke-tests backend and frontend containers; and validates both Nginx configurations. CD runs after successful CI on main or by manual dispatch. A failed CD run with empty deployment settings means the VM SSH deployment secrets are not configured; it does not mean the CI build failed. Configure GitHub Actions secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS, plus the optional DEPLOY_PORT variable. Add them under Settings → Secrets and variables → Actions. DEPLOY_HOST is the reachable SSH host/IP of VM1; DEPLOY_USER is the SSH account; DEPLOY_SSH_KEY is its private key (matching a public key in that account's authorized_keys); DEPLOY_KNOWN_HOSTS is the verified host-key line for that host and port, obtained and checked out-of-band (do not blindly trust ssh-keyscan output). DEPLOY_PORT defaults to 22. The previous failed deployment was caused by these required values being empty in the Actions environment. Configure them before expecting CD to work. Docker group membership is root-equivalent; protect the branch and deployment key.
 
 ## Deployment and rollback
 scripts/deploy-vm1.sh refuses a dirty working tree, verifies the CI-provided commit is an ancestor of the approved branch, checks out that exact commit in detached mode, builds images, runs migrations using the separate migration environment, then checks /api/health/ready. After a release is healthy, it records the previously running commit in the ignored VM-local file .previous-good-commit and the local Git ref refs/minihost/previous-good so garbage collection cannot remove the rollback target. To roll back application code, first confirm the current database schema remains backward-compatible with the previous application version. The rollback script now verifies the recorded target is contained in the configured remote branch before switching. For a VM deployed from main, run ALLOW_SCHEMA_COMPATIBLE_ROLLBACK=YES ./scripts/rollback-vm1.sh;  Database migrations are forward-only; do not assume code rollback also reverses a schema migration. Never run docker compose down -v in production.
