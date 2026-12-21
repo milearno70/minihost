@@ -106,6 +106,7 @@ function sendSnapshotFile(res: Response, file: { path: string; content: string; 
   setSandboxHeaders(res);
   res.setHeader("Content-Type", mimeType);
   res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Access-Control-Allow-Origin", "*");
   if (file.content.startsWith(BINARY_CONTENT_PREFIX)) {
     const encoded = file.content.slice(BINARY_CONTENT_PREFIX.length);
     const buffer = Buffer.from(encoded, "base64");
