@@ -811,12 +811,34 @@ async function createNewFile(event) {
 
 const ALLOWED_UPLOAD_EXTS = new Set([
   ".html", ".htm", ".css", ".js", ".mjs", ".ts", ".tsx", ".jsx",
-  ".json", ".svg", ".txt", ".xml", ".md", ".sql",
+  ".json", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp4", ".webm",
+  ".txt", ".xml", ".md", ".sql",
   ".cs", ".csproj", ".cshtml", ".razor", ".sln", ".config", ".resx", ".xaml", ".settings",
   ".py", ".java", ".c", ".cpp", ".h", ".hpp", ".php", ".yaml", ".yml"
 ]);
 
 const IGNORED_PATH_SEGMENTS = new Set([".git", ".vs", "packages", "node_modules", "bin", "obj", ".idea", "__pycache__"]);
+
+const BINARY_UPLOAD_EXTS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp4", ".webm"
+]);
+
+async function readUploadContent(file, filePath) {
+  const extension = filePath.slice(filePath.lastIndexOf(".")).toLowerCase();
+  if (!BINARY_UPLOAD_EXTS.has(extension)) {
+    return file.text();
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return "__MINIHOST_BASE64_V1__:" + btoa(binary);
+}
 
 function isSupportedUploadPath(relPath) {
   const segments = relPath.split("/").filter(Boolean);
@@ -865,7 +887,7 @@ async function uploadFileEntries(entries) {
   try {
     let uploadedCount = 0;
     for (const item of supported) {
-      const content = await item.file.text();
+      const content = await readUploadContent(item.file, item.path);
       const saved = await requestJson(`/api/websites/${activeWebsite.id}/files`, {
         method: "PUT",
         headers: {
