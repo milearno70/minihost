@@ -160,7 +160,33 @@ jobs:
         run: |
           touch .env
           docker compose config --quiet
+          docker compose config --format json > /tmp/minihost-compose.json
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const compose = JSON.parse(fs.readFileSync("/tmp/minihost-compose.json", "utf8"));
+          const ports = compose.services.frontend.ports ?? [];
+          const correct = ports.some(port =>
+            String(port.published) === "80" &&
+            Number(port.target) === 8080 &&
+            port.host_ip === "127.0.0.1"
+          );
+          if (!correct) throw new Error("Default Nginx mapping must bind loopback host:80 to container:8080");
+          NODE
           docker compose -f docker-compose.yml -f docker-compose.tls.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml config --format json > /tmp/minihost-compose-tls.json
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const compose = JSON.parse(fs.readFileSync("/tmp/minihost-compose-tls.json", "utf8"));
+          const ports = compose.services.frontend.ports ?? [];
+          const has = (published, target) => ports.some(port =>
+            String(port.published) === published &&
+            Number(port.target) === target &&
+            port.host_ip === "127.0.0.1"
+          );
+          if (!has("80", 8080) || !has("443", 8443)) {
+            throw new Error("TLS profile must expose loopback host:80->container:8080 and host:443->container:8443");
+          }
+          NODE
           touch /tmp/firebase-admin.json
           FIREBASE_ADMIN_CREDENTIALS_FILE=/tmp/firebase-admin.json docker compose -f docker-compose.yml -f docker-compose.firebase.yml config --quiet
       - name: Default Nginx configuration check
