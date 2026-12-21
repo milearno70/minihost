@@ -140,7 +140,10 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
       res.status(404).type("text/plain").send("File not found.");
       return;
     }
-    const normalizedRel = normalizedEntry?.path ?? "index.html";
+    const directoryIndex = !normalizedEntry && isSafeExtensionlessRoute
+      ? snapshot.files.find((item) => item.path === requestedEntry + "/index.html")
+      : undefined;
+    const normalizedRel = normalizedEntry?.path ?? directoryIndex?.path ?? "index.html";
 
     // Check C# Minimal API routes and static files when applicable
     const isCSharpRuntime = Boolean(snapshot.detectedRuntime?.startsWith("C#"));
