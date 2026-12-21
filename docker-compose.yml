@@ -31,7 +31,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "80:80"
+      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:80:8080"
     networks:
       - minihost-net
 
