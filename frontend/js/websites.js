@@ -546,6 +546,7 @@ function updateWorkspaceHeader() {
       : `Subdomain: ${activeWebsite.subdomain} (not deployed yet)`;
 
   if (activeWebsite.status === "Live") {
+    elements.wsOpenLive.textContent = "Open Preview";
     elements.wsOpenLive.href = `/sites/${encodeURIComponent(activeWebsite.subdomain)}/`;
     elements.wsOpenLive.hidden = false;
     elements.wsCopyLink.hidden = false;
