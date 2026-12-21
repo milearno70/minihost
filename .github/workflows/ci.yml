@@ -119,9 +119,12 @@ jobs:
         run: npm test
       - name: Shell syntax checks
         run: bash -n scripts/*.sh infra/postgres/*.sh infra/ufw/*.sh
-      - name: Infrastructure private IPv4 validation
+      - name: Infrastructure private and Tailscale IPv4 validation
         run: |
           python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.3
+          python3 infra/postgres/validate-private-ip.py 100.72.75.80 100.69.63.49
+          if python3 infra/postgres/validate-private-ip.py 100.63.255.255 100.69.63.49; then exit 1; fi
+          if python3 infra/postgres/validate-private-ip.py 100.128.0.1 100.69.63.49; then exit 1; fi
           if python3 infra/postgres/validate-private-ip.py 2001:db8::2 10.20.0.3; then exit 1; fi
           if python3 infra/postgres/validate-private-ip.py 8.8.8.8 10.20.0.3; then exit 1; fi
           if python3 infra/postgres/validate-private-ip.py 10.20.0.2 10.20.0.2; then exit 1; fi
