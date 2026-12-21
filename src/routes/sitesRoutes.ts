@@ -84,6 +84,17 @@ function renderExpiredSiteHtml(projectName: string, expiresAt: Date): string {
 </html>`;
 }
 
+function getDefaultHtmlPath(files: Array<{ path: string }>): string | undefined {
+  const htmlFiles = files
+    .filter((file) => /\.(html|htm)$/i.test(file.path))
+    .map((file) => file.path)
+    .sort((left, right) => left.localeCompare(right));
+  return htmlFiles.find((filePath) => filePath.toLowerCase() === "index.html")
+    ?? htmlFiles.find((filePath) => filePath.toLowerCase() === "index.htm")
+    ?? htmlFiles.find((filePath) => !filePath.includes("/"))
+    ?? (htmlFiles.length === 1 ? htmlFiles[0] : undefined);
+}
+
 function pathHasFileExtension(requestedPath: string): boolean {
   const finalSegment = requestedPath.split("/").filter(Boolean).at(-1) ?? "";
   return new RegExp("^.+\\.[a-z0-9]{1,12}$", "i").test(finalSegment);
@@ -143,7 +154,13 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
     const directoryIndex = !normalizedEntry && isSafeExtensionlessRoute
       ? snapshot.files.find((item) => item.path === requestedEntry + "/index.html")
       : undefined;
-    const normalizedRel = normalizedEntry?.path ?? directoryIndex?.path ?? "index.html";
+    let normalizedRel = normalizedEntry?.path ?? directoryIndex?.path ?? "index.html";
+    if (!requestedPath && !snapshot.files.some((item) => item.path === normalizedRel)) {
+      normalizedRel = getDefaultHtmlPath(snapshot.files) ?? normalizedRel;
+    }
+    if (isSafeExtensionlessRoute && !directoryIndex && !normalizedEntry) {
+      normalizedRel = getDefaultHtmlPath(snapshot.files) ?? normalizedRel;
+    }
 
     // Check C# Minimal API routes and static files when applicable
     const isCSharpRuntime = Boolean(snapshot.detectedRuntime?.startsWith("C#"));
