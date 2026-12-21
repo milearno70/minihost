@@ -73,6 +73,7 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
     { path: "style.css", content: "body { color: rgb(1, 2, 3); }", mimeType: "text/plain" },
     { path: "app.js", content: "document.documentElement.dataset.preview = 'executed';", mimeType: "text/plain" },
     { path: "assets/logo.png", content: BINARY_CONTENT_PREFIX + imageBytes.toString("base64"), mimeType: "text/plain" },
+    { path: "assets/fonts/site.woff2", content: BINARY_CONTENT_PREFIX + Buffer.from([0, 1, 2, 3]).toString("base64"), mimeType: "text/plain" },
     { path: "nested/index.html", content: "<h1>Nested index document</h1>", mimeType: "text/plain" }
   ];
   const secondFiles = [
@@ -142,6 +143,11 @@ test("live preview serves rendered HTML, frontend assets, nested indexes and iso
   const imageResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/assets/logo.png`);
   assert.equal(imageResponse.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), imageBytes);
+
+  const fontResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/assets/fonts/site.woff2`);
+  assert.equal(fontResponse.headers.get("content-type"), "font/woff2");
+  assert.equal(fontResponse.headers.get("access-control-allow-origin"), "*");
+  assert.deepEqual(Buffer.from(await fontResponse.arrayBuffer()), Buffer.from([0, 1, 2, 3]));
 
   const nestedResponse = await fetch(`${baseUrl}/sites/${firstSubdomain}/nested/`);
   assert.match(await nestedResponse.text(), /Nested index document/);
