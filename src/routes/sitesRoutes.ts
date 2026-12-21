@@ -84,6 +84,11 @@ function renderExpiredSiteHtml(projectName: string, expiresAt: Date): string {
 </html>`;
 }
 
+function pathHasFileExtension(requestedPath: string): boolean {
+  const finalSegment = requestedPath.split("/").filter(Boolean).at(-1) ?? "";
+  return new RegExp("^.+\\.[a-z0-9]{1,12}$", "i").test(finalSegment);
+}
+
 function sendSnapshotFile(res: Response, file: { path: string; content: string; mimeType: string }): void {
   const normalized = normalizeSiteFilePath(file.path);
   const mimeType = normalized?.mimeType ?? "text/plain; charset=utf-8";
@@ -122,11 +127,20 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
       ? (requestedPath.endsWith("/") ? requestedPath + "index.html" : requestedPath)
       : "index.html";
     const normalizedEntry = normalizeSiteFilePath(requestedEntry);
-    if (!normalizedEntry) {
+    const routeSegments = requestedEntry.split("/");
+    const isSafeExtensionlessRoute = !pathHasFileExtension(requestedEntry)
+      && routeSegments.every((segment) =>
+        segment.length > 0
+        && segment !== "."
+        && segment !== ".."
+        && segment.trim() === segment
+        && /^[a-zA-Z0-9._ -]+$/.test(segment)
+      );
+    if (!normalizedEntry && !isSafeExtensionlessRoute) {
       res.status(404).type("text/plain").send("File not found.");
       return;
     }
-    const normalizedRel = normalizedEntry.path;
+    const normalizedRel = normalizedEntry?.path ?? "index.html";
 
     // Check C# Minimal API routes and static files when applicable
     const isCSharpRuntime = Boolean(snapshot.detectedRuntime?.startsWith("C#"));
@@ -171,12 +185,6 @@ async function serveSiteRequest(subdomain: string, requestedPath: string, res: R
     }
 
     let file = snapshot.files.find((item) => item.path === normalizedRel);
-    if (!file && requestedPath) {
-      const finalSegment = requestedPath.split("/").filter(Boolean).at(-1) ?? "";
-      if (!new RegExp("^.+\\.[a-z0-9]{1,12}$", "i").test(finalSegment)) {
-        file = snapshot.files.find((item) => item.path === "index.html");
-      }
-    }
     if (!file) {
       if (!requestedPath) {
         const parsed = parseCSharpProject(snapshot.files);
