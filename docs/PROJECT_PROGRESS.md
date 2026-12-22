@@ -2,210 +2,95 @@
 
 ## Audit date
 
-2026-12-12
+2026-12-22
 
-## Current development phase
+## Current implementation
 
-**Foundation phase: authentication and project CRUD**
+MiniHost is a full-stack mini hosting platform implemented with Node.js 24, TypeScript, Express 5, PostgreSQL, Drizzle ORM, a Vite-built HTML/CSS/JavaScript frontend, Docker Compose, and Nginx.
 
-The repository has a .NET 10 API with PostgreSQL-backed Identity, JWT
-authentication, rotating refresh tokens, and project CRUD. Browser login,
-registration, cookie-backed session restoration, and a protected dashboard are
-integrated. Static-site deployment and project management UI remain unimplemented.
+The current repository implementation is not the earlier .NET 10 / EF Core design. This document supersedes the outdated progress notes that described that previous architecture.
 
-## Implemented functionality
+## Implemented in the repository
 
-### Verified
+- User authentication using Firebase Admin identity verification and local password accounts with signed HTTP-only session cookies.
+- User profile handling and role-based administrator authorization.
+- Project CRUD with ownership checks.
+- Website file management and static-site deployment records.
+- Published site routing under the configured site URL pattern.
+- Admin dashboard and admin APIs for users, projects, deployments, and system status.
+- PostgreSQL schema, Drizzle migration, indexes, constraints, and separated runtime/migration database roles.
+- Backend liveness and database-readiness endpoints.
+- Upload and path validation protections, quotas, and safe handling of user-provided content.
+- C# source parsing and browser preview only. The platform does not compile or execute arbitrary user-submitted programs.
+- Separate backend and frontend Docker images, Docker Compose profiles, and Nginx reverse-proxy configuration.
+- VM1 and VM2 provisioning, firewall, migration, seed, backup, restore, deployment, and rollback scripts.
+- GitHub Actions CI and CD workflows.
 
-- .NET 10 ASP.NET Core Web API solution
-- EF Core and Npgsql PostgreSQL configuration
-- Initial EF Core migration for users, projects, and deployments
-- User registration
-- User login
-- Persistent refresh-token rotation and revocation
-- Browser refresh/logout using an HttpOnly cookie and configured origin checks
-- Current-user endpoint
-- BCrypt password hashing
-- JWT access token generation and validation
-- Project list, get, create, update, and delete operations
-- Owner-scoped project queries and mutations
-- Pagination and project-name search
-- Automatic subdomain generation
-- Explicit subdomain support with format and reserved-name validation
-- Immutable subdomain behavior
-- Subdomain uniqueness checks
-- Swagger in Development
-- Minimal health endpoint
-- Responsive dashboard with login and registration pages
-- Memory-only access-token handling and cookie-based session restoration
-- Authenticated API request helper with one refresh/retry after 401
-- Dashboard account display and logout
-- Nginx API reverse-proxy configuration
+## Automated verification
 
-## Incomplete functionality
+The latest recorded successful MiniHost CI run on 2026-12-21 verified commit:
 
-- Project management UI
-- Dashboard statistics endpoint
-- ZIP upload endpoint
-- ZIP extraction and validation
-- Upload size, file count, and extracted-size limits
-- Symlink and Zip Slip protections
-- Server-owned deployment storage
-- Static-site serving
-- Subdomain DNS/routing implementation
-- Deployment state transitions
-- Deployment history endpoint
-- Deployment detail endpoint
-- Rollback endpoint
-- GitHub source deployment flow
-- Runtime detection
-- Dockerfile
-- Docker Compose
-- Cloudflare Tunnel configuration
-- Migration execution automation
-- Database health checks
-- Production environment setup
-- CI/CD workflow
+`62cc84ee263fe54983266fd7b9f050e8ac08cb6c`
 
-## Known bugs and correctness concerns
+The CI workflow covers dependency checks, PostgreSQL migrations and seed behavior, tests, TypeScript/JavaScript checks, backup/restore verification, shell validation, frontend build, Docker builds, Compose validation, and backend/frontend/Nginx smoke checks.
 
-### MEDIUM — startup configuration is strict and `.env` is not loaded
+Always confirm that a successful CI run refers to the exact commit currently being presented or deployed. A successful run does not validate later commits automatically.
 
-`AddMiniHostApi` requires `ConnectionStrings__Default` and complete JWT environment
-values. The application does not load `.env` files itself, while `.env.example`
-documents shell/IDE configuration instead. This is a usability and startup risk,
-not evidence of a runtime secret leak.
+## Current deployment blocker
 
-### MEDIUM — no global exception handler
+The recorded MiniHost CD run for the same commit failed before attempting SSH deployment. Its log reports these required GitHub Actions secrets as empty:
 
-Unhandled application or infrastructure exceptions are not translated into a
-documented or consistent API problem response. Default framework behavior may
-expose environment-dependent details, especially if deployed outside a safe
-exception-handling policy.
+- `DEPLOY_HOST`
+- `DEPLOY_USER`
+- `DEPLOY_SSH_KEY`
+- `DEPLOY_KNOWN_HOSTS`
 
-### MEDIUM — health endpoint does not verify dependencies
+The optional `DEPLOY_PORT` defaults to 22. Configure the four required values under GitHub repository Settings → Secrets and variables → Actions. Use the real reachable SSH address of VM1, the deployment account, its matching private key, and a host-key line verified through a trusted channel. Never commit these values or publish them in this document.
 
-`/api/health` always reports healthy when the application process is running.
-It does not verify PostgreSQL, migrations, storage, or Nginx availability.
+This is a deployment-configuration blocker, not a failed application CI test.
 
-### LOW — no explicit password maximum or validation test coverage
+## Two-VM deployment status
 
-Password is only required and at least eight characters. There is no maximum length,
-complexity rule, or documented policy. BCrypt can handle normal inputs, but
-oversized request bodies may create resource concerns if no infrastructure limits
-are configured.
+The repository contains scripts and instructions for the intended split deployment:
 
-### LOW — deployment entity is currently unused
+- VM1: Docker Compose, Nginx, frontend, and Express backend.
+- VM2: native PostgreSQL, restricted to VM1's private/Tailscale address.
+- The backend connects to VM2 over private networking on PostgreSQL TCP 5432.
+- Cloudflare Tunnel can expose the website through a public HTTPS hostname without requiring inbound public ports on a NAT-based VM1.
 
-Deployment status and model types exist, but no endpoint or service uses them.
-The deployment design cannot be considered implemented.
+The presence of these scripts and configuration files does not prove that the actual virtual machines are configured or running correctly.
 
-## Technical debt
+The following still require verification on the real machines and accounts:
 
-1. The frontend integrates authentication and health checks, but project and
-   deployment management views are still placeholders.
-2. Project and auth services are the only service implementations.
-3. Swagger is enabled only in Development and contains no API versioning.
-4. No response pagination metadata is returned; only a project array is returned.
-5. No custom API problem/details policy is present.
-6. No explicit logging policy or structured logging provider is configured.
-7. Automated backend tests exist; browser authentication has been exercised with
-   mocked API responses but has no committed frontend test runner.
-8. No Docker or Compose runtime is present.
-9. No database deployment or migration process is documented as automated.
-10. Deployment status models are disconnected from application behavior.
-11. The README does not contain full setup or deployment verification procedures.
+- VM1 and VM2 private/Tailscale IP addresses and connectivity.
+- PostgreSQL service, database roles, firewall rules, and VM1-to-VM2 access.
+- VM1 environment files, Docker Compose containers, and application readiness.
+- GitHub Actions deployment secrets and a successful SSH deployment.
+- Cloudflare Tunnel, DNS hostname, and public HTTPS access.
+- Backup timer execution and a tested restore on VM2.
 
-## Security findings summary
+## Before presentation
 
-### HIGH — authentication endpoints have no visible rate limiting
+1. Configure the GitHub Actions deployment secrets using the real VM1 SSH details.
+2. Verify VM2 PostgreSQL and private network access from VM1.
+3. Deploy the CI-verified commit to VM1 and confirm the readiness endpoints.
+4. Configure and verify the Cloudflare Tunnel hostname.
+5. Open the public HTTPS address from a separate computer/network and test registration/login, project CRUD, file management, and published-site preview.
+6. Keep this document aligned with the actual machine status; do not mark infrastructure as complete until it has been tested.
 
-Registration and login endpoints have no in-process or reverse-proxy rate limiting.
-This increases exposure to credential abuse and account-registration automation.
+## Security and operational notes
 
-### INFORMATIONAL — browser authentication requires exact origin configuration
+- Keep production secrets, database passwords, SSH private keys, Firebase Admin credentials, and Cloudflare Tunnel tokens out of Git.
+- The long-running backend should receive only the runtime database credentials; migrations use the separate migration role.
+- Do not expose PostgreSQL directly to the public Internet.
+- Do not add server-side compilation or execution of user-submitted code to the public backend.
+- Do not use `docker compose down -v` on production data.
+- Application-code rollback does not automatically reverse database migrations; confirm schema compatibility before rollback.
 
-Credentialed browser authentication depends on the configured exact-origin allowlist.
-Production frontend origins must be configured explicitly; wildcard origins are not
-compatible with credentialed requests.
+## Completion classification
 
-### MEDIUM — no security headers or TLS in Nginx configuration
-
-The Nginx configuration is HTTP-only and adds no standard security headers. TLS
-termination and secure transport must be handled elsewhere or added before production.
-
-### MEDIUM — no global exception handling policy
-
-The API can rely on framework defaults for unexpected failures. A centralized
-exception policy is not present.
-
-### MEDIUM — bearer access tokens remain valid until expiration
-
-Refresh tokens rotate and support revocation, but already-issued JWT access tokens
-remain usable until expiry unless rejected by the existing active-user validation.
-
-### LOW — password policy is minimal
-
-Passwords require at least eight characters but have no maximum length or
-complexity policy.
-
-### INFORMATIONAL — cookie-authenticated refresh and logout validate request origin
-
-Refresh and logout use an HttpOnly cookie and explicit origin validation. Keep this
-validation in place; CORS alone is not a CSRF defense.
-
-### INFORMATIONAL — SQL injection risk is low
-
-Queries use EF Core LINQ and parameterized provider behavior. Raw SQL is not used
-in the inspected source.
-
-### INFORMATIONAL — frontend uses safe text rendering for account fields
-
-Account values and API error messages are rendered as text rather than HTML. Any new
-API-backed views should continue to use safe DOM APIs and avoid injecting untrusted
-markup.
-
-## Next recommended tasks
-
-### Immediate
-
-1. Extend browser-level tests to run against configured development and production
-   origins.
-2. Add startup integration tests for required configuration.
-3. Continue project owner-authorization and authentication regression coverage.
-4. Define a global exception/ProblemDetails policy.
-5. Define password request limits.
-6. Add database health/readiness checks.
-
-### Before deployment feature work
-
-1. Implement ZIP upload DTO and service contract.
-2. Implement secure extraction according to repository instructions.
-3. Add file count, extracted-size, and archive-size limits.
-4. Define server-owned storage paths.
-5. Implement deployment lifecycle and persistence.
-6. Implement rollback and deployment history.
-
-### Infrastructure
-
-1. Add Dockerfile and Docker Compose for local/VM deployment.
-2. Add PostgreSQL startup/migration procedure.
-3. Configure HTTPS/TLS and security headers.
-4. Add subdomain routing and static-site serving.
-5. Add Cloudflare Tunnel configuration if it is still the intended ingress.
-6. Add rate limiting at API or Nginx level.
-7. Add structured logging and request tracing.
-
-### Frontend
-
-1. Implement project CRUD UI using the authenticated API helper.
-2. Add project and deployment views as their backend endpoints become available.
-3. Verify the configured API base URL and allowed origin in each deployment.
-4. Continue responsive and accessibility checks across supported browsers.
-
-## Current Git state
-
-- Branch: `main`
-- Remote-tracking branch: `origin/main`
-- Working tree contains uncommitted implementation changes
-- The solution includes an automated backend test project
+- Repository implementation: substantial application, database, security, container, CI, and operations functionality is present.
+- Automated CI: latest recorded run succeeded for the commit listed above.
+- Automated CD: currently blocked by missing GitHub Actions deployment secrets.
+- Real VM1/VM2 deployment and public HTTPS: not verified from repository access alone.
+- Overall project: not ready to claim as fully deployed until the external deployment and public-access checks pass.
